@@ -19,4 +19,12 @@ def popularity_sql(train: str = "interactions_train", since: str | None = None) 
 
 def recommend_sql(train: str = "interactions_train", targets: str = "test_targets", pop: str = "popularity", k: int = K) -> str:
     """Top-k popular repos per evaluable actor, skipping repos already in that actor's training history."""
-    return "SELECT 1 AS x"  # stub: recommend_sql
+    # Enough candidates that every actor still has k after removing what they have seen.
+    seen_max = f"(SELECT max(n) FROM (SELECT actor_id, count(*) AS n FROM {train} GROUP BY actor_id))"
+    return (
+        "SELECT actor_id, repo_id, row_number() OVER (PARTITION BY actor_id ORDER BY rank) AS pos FROM ("
+        f"SELECT a.actor_id, p.repo_id, p.rank FROM (SELECT DISTINCT actor_id FROM {targets}) a "
+        f"CROSS JOIN (SELECT repo_id, rank FROM {pop} WHERE rank <= {k} + {seen_max}) p "
+        f"WHERE NOT EXISTS (SELECT 1 FROM {train} s WHERE s.actor_id = a.actor_id AND s.repo_id = p.repo_id)"
+        f") QUALIFY pos <= {k}"
+    )
