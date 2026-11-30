@@ -12,7 +12,56 @@ import fetch
 
 def main(argv=None) -> int:
     """Score the pre-registered most-popular baselines on gold and write the results file."""
-    return 2  # stub: main
+    p = argparse.ArgumentParser(description=main.__doc__)
+    p.add_argument("--gold-root", default="s3://ghpulse/gold")
+    p.add_argument("--out", default="results/baseline_most_popular.md")
+    p.add_argument("--k", type=int, default=K)
+    args = p.parse_args(argv)
+    k = args.k
+    con = duckdb.connect()
+    con.execute("SET enable_progress_bar=false")
+    if args.gold_root.startswith("s3://"):
+        fetch.s3_config(con)
+    for t in ("interactions_train", "test_targets"):
+        con.execute(f"CREATE TABLE {t} AS SELECT * FROM read_parquet('{args.gold_root}/{t}/data.parquet')")
+    con.execute(f"CREATE TABLE pop_all AS {popularity_sql('interactions_train')}")
+    n_repos, n_pairs = con.execute("SELECT count(DISTINCT repo_id), count(*) FROM interactions_train").fetchone()
+    n_actors, n_targets = con.execute("SELECT count(DISTINCT actor_id), count(*) FROM test_targets").fetchone()
+    reach = con.execute(f"SELECT avg(reachable) FROM ({reach_sql()})").fetchone()[0]
+    floor = con.execute(f"SELECT avg(expected_recall) FROM ({random_floor_sql(k=k)})").fetchone()[0]
+    rows = []
+    for name, since in (("most-popular (all training)", None), ("most-popular (last 7 training days)", RECENT_SINCE)):
+        con.execute(f"CREATE OR REPLACE TABLE pop AS {popularity_sql('interactions_train', since)}")
+        con.execute(f"CREATE OR REPLACE TABLE recs AS {recommend_sql('interactions_train', 'test_targets', 'pop', k)}")
+        recall, ndcg, hit = con.execute(
+            f"SELECT avg(recall), avg(ndcg), avg(hit::INT) FROM ({metrics_sql('recs', 'test_targets', k)})"
+        ).fetchone()
+        coverage = con.execute("SELECT count(DISTINCT repo_id) FROM recs").fetchone()[0] / n_repos
+        # Ranked on the all-training popularity for both variants, so the two are comparable.
+        mean_rank = con.execute("SELECT avg(p.rank) FROM recs JOIN pop_all p USING (repo_id)").fetchone()[0]
+        rows.append(f"| {name} | {recall:.4f} | {ndcg:.4f} | {hit:.4f} | {coverage:.4f} | {mean_rank:.2f} |")
+    lines = [
+        f"# Most-popular baseline (k = {k})",
+        "",
+        f"Protocol: milestone_01_step7.md (pre-registered 2026-11-30). Code version: {backfill.code_version()}.",
+        f"Data: {args.gold_root}; {n_pairs:,} training pairs over {n_repos:,} repos; "
+        f"{n_targets:,} test targets from {n_actors:,} evaluable actors.",
+        "",
+        f"| Baseline | Recall@{k} | NDCG@{k} | HitRate@{k} | Catalogue coverage | Mean popularity rank of recommended |",
+        "|---|---|---|---|---|---|",
+        *rows,
+        "",
+        f"- reachability ceiling (mean per actor): {reach:.4f}",
+        f"- random floor (expected Recall@{k}, mean per actor): {floor:.4f}",
+        "- caveats: 135 of 552 training hours masked as unstable; GH Archive holds about 2% of PR activity, "
+        "so targets are a sample; the test week runs at about 2.3x the Sep 22-28 capture rate.",
+    ]
+    text = "\n".join(lines) + "\n"
+    os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
+    with open(args.out, "w") as f:
+        f.write(text)
+    print(text)
+    return 0
 
 #
 
