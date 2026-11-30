@@ -33,7 +33,10 @@ def metrics_sql(recs: str = "recommendations", targets: str = "test_targets", k:
 
 def reach_sql(train: str = "interactions_train", targets: str = "test_targets") -> str:
     """Per evaluable actor: share of their test repos that exist in training at all (the reachability ceiling)."""
-    return "SELECT 1 AS x"  # stub: reach_sql
+    return (
+        f"SELECT actor_id, avg((repo_id IN (SELECT repo_id FROM {train}))::INT) AS reachable "
+        f"FROM {targets} GROUP BY actor_id"
+    )
 
 
 def random_floor_sql(train: str = "interactions_train", targets: str = "test_targets", k: int = K) -> str:
