@@ -34,7 +34,7 @@ jobs:
         run: ruff check ingest/ tests/
 
       - name: Compile
-        run: python -m compileall -q ingest/
+        run: python -m compileall -q ingest/ tests/
 
       - name: Offline checks
         run: python tests/test_transform.py
