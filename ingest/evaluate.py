@@ -53,7 +53,7 @@ def main(argv=None) -> int:
         *rows,
         "",
         f"- reachability ceiling (mean per actor): {reach:.4f}",
-        f"- random floor (expected Recall@{k}, mean per actor): {floor:.4f}",
+        f"- random floor (expected Recall@{k}, mean per actor): {floor:.3e}",
         ("- caveats: 135 of 552 training hours masked as unstable; GH Archive holds about 2% of PR activity, "
         "so targets are a sample; the test week runs at about 2.3x the Sep 22-28 capture rate."),
     ]
