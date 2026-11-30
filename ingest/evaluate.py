@@ -41,7 +41,16 @@ def reach_sql(train: str = "interactions_train", targets: str = "test_targets") 
 
 def random_floor_sql(train: str = "interactions_train", targets: str = "test_targets", k: int = K) -> str:
     """Per evaluable actor: expected Recall@k of k repos drawn uniformly from the training repos they have not seen."""
-    return "SELECT 1 AS x"  # stub: random_floor_sql
+    # Exact expectation: each of the actor's reachable test repos is one of the (catalogue - seen) candidates,
+    # and min(k, candidates) of those are drawn without replacement.
+    return (
+        f"WITH n AS (SELECT count(DISTINCT repo_id) AS n FROM {train}), "
+        f"s AS (SELECT actor_id, count(*) AS seen FROM {train} GROUP BY actor_id), "
+        f"r AS (SELECT actor_id, count(*) AS n_targets, sum((repo_id IN (SELECT repo_id FROM {train}))::INT) AS reach "
+        f"FROM {targets} GROUP BY actor_id) "
+        f"SELECT r.actor_id, least({k}, n.n - s.seen) * r.reach / (n.n - s.seen) / r.n_targets AS expected_recall "
+        "FROM r JOIN s USING (actor_id) CROSS JOIN n"
+    )
 
 
 def recommend_sql(train: str = "interactions_train", targets: str = "test_targets", pop: str = "popularity", k: int = K) -> str:
