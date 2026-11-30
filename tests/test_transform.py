@@ -193,6 +193,7 @@ def main() -> int:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "ingest"))
     import backfill
     import fetch
+    import eval_queries
     import evaluate
     import eval_fixtures
     import gold_runner_fixtures
