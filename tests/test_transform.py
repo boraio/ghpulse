@@ -484,6 +484,10 @@ def main() -> int:
         check("baseline top-2 per evaluable actor, skipping repos seen in training", eval_fixtures.rows(f"SELECT actor_id, repo_id, pos FROM ({evaluate.recommend_sql('train', 'targets', '(' + evaluate.popularity_sql('train') + ')', 2)})"), [(2, 2, 1), (2, 3, 2), (4, 1, 1), (4, 3, 2)]),
         check("baseline never recommends a repo the actor touched in training", eval_fixtures.rows(f"SELECT count(*) FROM ({evaluate.recommend_sql('train', 'targets', '(' + evaluate.popularity_sql('train') + ')', 2)}) r WHERE EXISTS (SELECT 1 FROM train s WHERE s.actor_id = r.actor_id AND s.repo_id = r.repo_id)"), [(0,)]),
         check("baseline k and recency cutoff are as pre-registered", (evaluate.K, evaluate.RECENT_SINCE), (10, "2026-09-22 00:00:00")),
+        check("baseline per-actor recall, NDCG and hit", eval_fixtures.rows(f"SELECT actor_id, n_targets, hits, recall, round(ndcg, 4), hit FROM ({evaluate.metrics_sql(eval_queries.recs(), 'targets', 2)})"), [(2, 2, 1, 0.5, 0.6131, True), (4, 1, 1, 1.0, 1.0, True)]),
+        check("baseline mean Recall, NDCG and HitRate", eval_fixtures.rows(f"SELECT round(avg(recall), 4), round(avg(ndcg), 4), avg(hit::INT) FROM ({evaluate.metrics_sql(eval_queries.recs(), 'targets', 2)})"), [(0.75, 0.8066, 1.0)]),
+        check("baseline reachability per actor", eval_fixtures.rows(f"SELECT actor_id, reachable FROM ({evaluate.reach_sql('train', 'targets')})"), [(2, 0.5), (4, 1.0)]),
+        check("baseline random floor in expectation", eval_fixtures.rows(f"SELECT actor_id, round(expected_recall, 4) FROM ({evaluate.random_floor_sql('train', 'targets', 2)})"), [(2, 0.3333), (4, 0.6667)]),
     ]
 
     print()
