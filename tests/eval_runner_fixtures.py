@@ -23,5 +23,5 @@ def run() -> tuple:
     out = root / "results.md"
     script = pathlib.Path(__file__).resolve().parent.parent / "ingest" / "evaluate.py"
     args = ["--gold-root", str(root / "gold"), "--out", str(out), "--k", "2"]
-    code = subprocess.run([sys.executable, str(script), *args], capture_output=True).returncode
+    code = subprocess.run([sys.executable, str(script), *args], check=False, capture_output=True).returncode
     return code, out.read_text() if out.exists() else ""
