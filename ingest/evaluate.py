@@ -10,6 +10,7 @@ import backfill
 import duckdb
 import fetch
 
+
 def main(argv=None) -> int:
     """Score the pre-registered most-popular baselines on gold and write the results file."""
     p = argparse.ArgumentParser(description=main.__doc__)
@@ -44,8 +45,8 @@ def main(argv=None) -> int:
         f"# Most-popular baseline (k = {k})",
         "",
         f"Protocol: milestone_01_step7.md (pre-registered 2026-11-30). Code version: {backfill.code_version()}.",
-        f"Data: {args.gold_root}; {n_pairs:,} training pairs over {n_repos:,} repos; "
-        f"{n_targets:,} test targets from {n_actors:,} evaluable actors.",
+        (f"Data: {args.gold_root}; {n_pairs:,} training pairs over {n_repos:,} repos; "
+        f"{n_targets:,} test targets from {n_actors:,} evaluable actors."),
         "",
         f"| Baseline | Recall@{k} | NDCG@{k} | HitRate@{k} | Catalogue coverage | Mean popularity rank of recommended |",
         "|---|---|---|---|---|---|",
@@ -53,8 +54,8 @@ def main(argv=None) -> int:
         "",
         f"- reachability ceiling (mean per actor): {reach:.4f}",
         f"- random floor (expected Recall@{k}, mean per actor): {floor:.4f}",
-        "- caveats: 135 of 552 training hours masked as unstable; GH Archive holds about 2% of PR activity, "
-        "so targets are a sample; the test week runs at about 2.3x the Sep 22-28 capture rate.",
+        ("- caveats: 135 of 552 training hours masked as unstable; GH Archive holds about 2% of PR activity, "
+        "so targets are a sample; the test week runs at about 2.3x the Sep 22-28 capture rate."),
     ]
     text = "\n".join(lines) + "\n"
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
@@ -63,7 +64,6 @@ def main(argv=None) -> int:
     print(text)
     return 0
 
-#
 
 
 K = 10
