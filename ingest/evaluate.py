@@ -19,7 +19,16 @@ def popularity_sql(train: str = "interactions_train", since: str | None = None) 
 
 def metrics_sql(recs: str = "recommendations", targets: str = "test_targets", k: int = K) -> str:
     """Per evaluable actor: number of test repos, hits in the top k, Recall@k, NDCG@k (binary relevance) and whether any hit."""
-    return "SELECT 1 AS x"  # stub: metrics_sql
+    return (
+        f"WITH a AS (SELECT actor_id, count(*) AS n_targets FROM {targets} GROUP BY actor_id), "
+        f"h AS (SELECT r.actor_id, r.pos FROM {recs} r WHERE EXISTS "
+        f"(SELECT 1 FROM {targets} t WHERE t.actor_id = r.actor_id AND t.repo_id = r.repo_id)), "
+        f"idcg AS (SELECT i AS n, sum(1 / log2(i + 1)) OVER (ORDER BY i) AS v FROM range(1, {k} + 1) t(i)) "
+        "SELECT a.actor_id, a.n_targets, count(h.pos) AS hits, count(h.pos) / a.n_targets AS recall, "
+        "coalesce(sum(1 / log2(h.pos + 1)), 0) / any_value(idcg.v) AS ndcg, count(h.pos) > 0 AS hit "
+        f"FROM a LEFT JOIN h USING (actor_id) JOIN idcg ON idcg.n = least(a.n_targets, {k}) "
+        "GROUP BY a.actor_id, a.n_targets"
+    )
 
 
 def reach_sql(train: str = "interactions_train", targets: str = "test_targets") -> str:
