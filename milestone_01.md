@@ -219,3 +219,10 @@ a positive one with a leaky split.
   targets are repos unseen in training, so any recommender ranking training
   repos can reach at most about 44% of them. Details in
   `milestone_01_step6.md`.
+- **Step 6 merged** as `49028d6` (PR #4), 2026-11-20. Step 7 (the baseline) is next.
+- **Step 7 (most-popular baseline) done** (2026-11-30): protocol pre-registered
+  before scoring; Recall@10 0.0081 / NDCG@10 0.0035 (all training, the primary)
+  and 0.0091 / 0.0048 (last 7 training days), confirmed by an independent
+  recount; reachability ceiling 0.479, random floor 2.3e-05. Written down in
+  `results/baseline_most_popular.md`. With its merge, every exit criterion
+  above holds. Details in `milestone_01_step7.md`.

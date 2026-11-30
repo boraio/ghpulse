@@ -1,7 +1,7 @@
 # Milestone 1, step 6: gold (decisions, progress, open items)
 
-Status as of 2026-11-18: **built, automation rule applied, run live.** Branch `gold`
-(not yet merged), 155 PASS, ruff clean.
+Status as of 2026-11-20: **done and merged to `main` as `49028d6`** (PR #4, squash),
+155 PASS, CI green.
 
 ## Built (test-first)
 
@@ -95,7 +95,6 @@ ranks training repos: about 43.7% of targets.**
 
 ## Next
 
-- Docs sync, PR and merge for `gold`.
 - Step 7: most-popular on this split, Recall@10 and NDCG@10, with catalogue
   coverage, the unreachable-target ceiling and the masked-hour share reported
   alongside.

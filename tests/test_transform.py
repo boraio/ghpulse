@@ -193,6 +193,10 @@ def main() -> int:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "ingest"))
     import backfill
     import fetch
+    import eval_runner_fixtures
+    import eval_queries
+    import evaluate
+    import eval_fixtures
     import gold_runner_fixtures
     import gold
     import gold_fixtures
@@ -476,6 +480,19 @@ def main() -> int:
         check("gold automation: repos and peak for a flagged actor", gold_fixtures.rows(f"SELECT actor_login, repos, peak FROM ({gold.automation_sql(f'({gold.events_sql()})', 1, 99)})"), [("bob", 2, 2)]),
         check("gold automation thresholds are 50 repos and 30 events per hour", (getattr(gold, "AUTOMATION_MAX_REPOS", None), getattr(gold, "AUTOMATION_MAX_PER_HOUR", None)), (50, 30)),
         check("gold runner writes the automation list", parquet_count(str(silver_one_result()[1] / "gold_stable" / "automation_actors" / "data.parquet")), 0),
+        check("baseline popularity over all training", eval_fixtures.rows(f"SELECT repo_id, popularity, rank FROM ({evaluate.popularity_sql('train')})"), [(1, 3, 1), (2, 2, 2), (3, 1, 3), (4, 1, 4)]),
+        check("baseline popularity over the last 7 training days", eval_fixtures.rows(f"SELECT repo_id, popularity, rank FROM ({evaluate.popularity_sql('train', evaluate.RECENT_SINCE)})"), [(1, 1, 2), (2, 2, 1), (3, 1, 3)]),
+        check("baseline top-2 per evaluable actor, skipping repos seen in training", eval_fixtures.rows(f"SELECT actor_id, repo_id, pos FROM ({evaluate.recommend_sql('train', 'targets', '(' + evaluate.popularity_sql('train') + ')', 2)})"), [(2, 2, 1), (2, 3, 2), (4, 1, 1), (4, 3, 2)]),
+        check("baseline never recommends a repo the actor touched in training", eval_fixtures.rows(f"SELECT count(*) FROM ({evaluate.recommend_sql('train', 'targets', '(' + evaluate.popularity_sql('train') + ')', 2)}) r WHERE EXISTS (SELECT 1 FROM train s WHERE s.actor_id = r.actor_id AND s.repo_id = r.repo_id)"), [(0,)]),
+        check("baseline k and recency cutoff are as pre-registered", (evaluate.K, evaluate.RECENT_SINCE), (10, "2026-09-22 00:00:00")),
+        check("baseline per-actor recall, NDCG and hit", eval_fixtures.rows(f"SELECT actor_id, n_targets, hits, recall, round(ndcg, 4), hit FROM ({evaluate.metrics_sql(eval_queries.recs(), 'targets', 2)})"), [(2, 2, 1, 0.5, 0.6131, True), (4, 1, 1, 1.0, 1.0, True)]),
+        check("baseline mean Recall, NDCG and HitRate", eval_fixtures.rows(f"SELECT round(avg(recall), 4), round(avg(ndcg), 4), avg(hit::INT) FROM ({evaluate.metrics_sql(eval_queries.recs(), 'targets', 2)})"), [(0.75, 0.8066, 1.0)]),
+        check("baseline reachability per actor", eval_fixtures.rows(f"SELECT actor_id, reachable FROM ({evaluate.reach_sql('train', 'targets')})"), [(2, 0.5), (4, 1.0)]),
+        check("baseline random floor in expectation", eval_fixtures.rows(f"SELECT actor_id, round(expected_recall, 4) FROM ({evaluate.random_floor_sql('train', 'targets', 2)})"), [(2, 0.3333), (4, 0.6667)]),
+        check("baseline runner exits 0 when run as a script", eval_runner_fixtures.run()[0], 0),
+        check("baseline results: all-training row", "| most-popular (all training) | 0.7500 | 0.8066 | 1.0000 | 0.7500 | 2.25 |" in eval_runner_fixtures.run()[1], True),
+        check("baseline results: last-7-days row", "| most-popular (last 7 training days) | 0.7500 | 0.8066 | 1.0000 | 0.7500 | 2.25 |" in eval_runner_fixtures.run()[1], True),
+        check("baseline results: ceiling and floor", ("reachability ceiling (mean per actor): 0.7500" in eval_runner_fixtures.run()[1], "random floor (expected Recall@2, mean per actor): 5.000e-01" in eval_runner_fixtures.run()[1]), (True, True)),
     ]
 
     print()

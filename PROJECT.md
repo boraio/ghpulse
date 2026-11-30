@@ -57,6 +57,28 @@ for itself twice.
 platform is self-hosted; that constraint is deliberate and part of what the
 project demonstrates.
 
+**Use the cluster where a component has a job to do (agreed 2026-11-30).** The
+platform is part of what the project demonstrates, so every stage asks first
+whether a cluster component can do real work there, and uses it when it can.
+Each component is justified by the job it does (a shuffle, a schedule, fan-out
+to several consumers), not by being available, the same standard that rejected
+"too big for DuckDB" as a reason for Spark. Where a component is not used, the
+reason is written down. Plan as of 2026-11-30:
+
+- **Ceph RadosGW:** all data and manifests (in use since milestone 0).
+- **Spark on Kubernetes:** ALS in milestone 2, and any later step that needs a
+  real shuffle.
+- **A Kubernetes CronJob with a service account:** scheduled hourly ingest, then
+  silver, then the quality gates (milestone 3). This is also where live checks
+  that need S3 credentials belong.
+- **Kafka, a milestone 3 candidate (not decided):** an hourly event bus. Ingest
+  publishes each new hour; the bronze writer, the live gates and dashboard
+  counters consume it. GH Archive is hourly, so Kafka buys fan-out and replay,
+  not lower latency.
+- **Not on the cluster today:** backfill, silver, gold and evaluation run as
+  Python processes on the host (DuckDB was the right engine for each, see
+  above); CI runs on GitHub-hosted runners since the repo went public.
+
 ## Where it runs
 
 - **Bronze ingest**: `ingest/fetch.py`, DuckDB + httpfs, writes Parquet to
@@ -128,10 +150,13 @@ built over it and the gates report 0 violations across all 720 hours (details:
 **`milestone_01_step3.md`** and **`milestone_01_step4.md`**). The recommender proceeds on GH Archive's
 ~2% sample (decided 2026-10-23).
 
-**Step 6 (gold) is built** (2026-11-18): interactions, test targets and repo
+**Step 6 (gold) is done** and merged as `49028d6` (2026-11-20): interactions, test targets and repo
 funnel for the fixed window, 81 automation actors excluded, 25,270 evaluable
-actors (see **`milestone_01_step6.md`**). Next: the most-popular baseline on
-the temporal split (step 7). Window decision and
+actors (see **`milestone_01_step6.md`**). **Step 7 (most-popular baseline) is done** (2026-11-30, branch `baseline`, PR
+open): Recall@10 0.0081 / NDCG@10 0.0035 (all training) and 0.0091 / 0.0048 (last 7
+training days), confirmed by an independent recount; ceiling 0.479, random floor
+2.3e-05 (see **`milestone_01_step7.md`**). The results are committed in
+`results/baseline_most_popular.md`; merging the branch closes milestone 1. Window decision and
 capture-break record: **`milestone_01_measurements.md`**.
 
 ## Milestones
@@ -379,7 +404,8 @@ wrong in milestone 1 step 0.
 ## Non-goals
 
 - **Real-time.** Batch-first, deliberately. Streaming would be a different
-  project.
+  project. An hourly feed through Kafka (see "Use the cluster where a
+  component has a job to do") is not real-time and is a milestone 3 candidate.
 - **Kyuubi.** Abandoned after an unresolved `/opt/pebble/pebble` engine-launcher
   bug in the charm. `spark-client` works and is what we use.
 - **Beating state of the art.** The goal is a defensible pipeline with an honest
