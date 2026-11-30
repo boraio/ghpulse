@@ -10,6 +10,13 @@ import backfill
 import duckdb
 import fetch
 
+def main(argv=None) -> int:
+    """Score the pre-registered most-popular baselines on gold and write the results file."""
+    return 2  # stub: main
+
+#
+
+
 K = 10
 # Pre-registered recency variant: popularity over the last 7 training days only (milestone_01_step7.md).
 RECENT_SINCE = "2026-09-22 00:00:00"
