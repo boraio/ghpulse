@@ -492,7 +492,7 @@ def main() -> int:
         check("baseline runner exits 0 when run as a script", eval_runner_fixtures.run()[0], 0),
         check("baseline results: all-training row", "| most-popular (all training) | 0.7500 | 0.8066 | 1.0000 | 0.7500 | 2.25 |" in eval_runner_fixtures.run()[1], True),
         check("baseline results: last-7-days row", "| most-popular (last 7 training days) | 0.7500 | 0.8066 | 1.0000 | 0.7500 | 2.25 |" in eval_runner_fixtures.run()[1], True),
-        check("baseline results: ceiling and floor", ("reachability ceiling (mean per actor): 0.7500" in eval_runner_fixtures.run()[1], "random floor (expected Recall@2, mean per actor): 0.5000" in eval_runner_fixtures.run()[1]), (True, True)),
+        check("baseline results: ceiling and floor", ("reachability ceiling (mean per actor): 0.7500" in eval_runner_fixtures.run()[1], "random floor (expected Recall@2, mean per actor): 5.000e-01" in eval_runner_fixtures.run()[1]), (True, True)),
     ]
 
     print()
