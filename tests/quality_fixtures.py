@@ -35,4 +35,4 @@ def run_quality_script(*args: str) -> int:
     import subprocess
     import sys
     script = pathlib.Path(__file__).resolve().parent.parent / "ingest" / "quality.py"
-    return subprocess.run([sys.executable, str(script), *args], capture_output=True).returncode
+    return subprocess.run([sys.executable, str(script), *args], check=False, capture_output=True).returncode
