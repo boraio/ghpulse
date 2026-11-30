@@ -1,5 +1,6 @@
-# Runs on the cluster's own ARC runners (arc-runner-set), which are
-# ephemeral pods on the k8s workers.
+# Runs on GitHub-hosted runners. The repo is public, so the cluster's own ARC
+# runners are deliberately not used: a pull request from a fork would run its
+# code inside the cluster.
 #
 # Deliberately does NOT touch object storage: CI validates the code, not the
 # data. Anything needing S3 credentials belongs in a scheduled job with a
