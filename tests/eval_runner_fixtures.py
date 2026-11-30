@@ -11,7 +11,7 @@ import tempfile
 import eval_fixtures
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def run() -> tuple:
     """(exit code, results file text or "") for a k=2 run over the fixture."""
     root = pathlib.Path(tempfile.mkdtemp(prefix="eval_runner_"))

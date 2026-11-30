@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import pathlib
 
-import duckdb
-
 import backfill
+import duckdb
 
 DT = "2026-09-23"
 
