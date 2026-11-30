@@ -26,4 +26,4 @@ def run_gold(root, manifest_root: str, gold_name: str) -> int:
     hour = f"{HOUR[0]}T{HOUR[1]:02d}"
     args = ["--start", hour, "--end", hour, "--silver-root", str(pathlib.Path(root) / "silver"),
             "--manifest-root", manifest_root, "--gold-root", str(pathlib.Path(root) / gold_name)]
-    return subprocess.run([sys.executable, str(script), *args], capture_output=True).returncode
+    return subprocess.run([sys.executable, str(script), *args], check=False, capture_output=True).returncode

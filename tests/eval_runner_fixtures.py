@@ -11,7 +11,7 @@ import tempfile
 import eval_fixtures
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def run() -> tuple:
     """(exit code, results file text or "") for a k=2 run over the fixture."""
     root = pathlib.Path(tempfile.mkdtemp(prefix="eval_runner_"))
@@ -23,5 +23,5 @@ def run() -> tuple:
     out = root / "results.md"
     script = pathlib.Path(__file__).resolve().parent.parent / "ingest" / "evaluate.py"
     args = ["--gold-root", str(root / "gold"), "--out", str(out), "--k", "2"]
-    code = subprocess.run([sys.executable, str(script), *args], capture_output=True).returncode
+    code = subprocess.run([sys.executable, str(script), *args], check=False, capture_output=True).returncode
     return code, out.read_text() if out.exists() else ""

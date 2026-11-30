@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import pathlib
 
-import duckdb
-
 import backfill
+import duckdb
 
 DT = "2026-09-23"
 
@@ -36,12 +35,4 @@ def run_quality_script(*args: str) -> int:
     import subprocess
     import sys
     script = pathlib.Path(__file__).resolve().parent.parent / "ingest" / "quality.py"
-    return subprocess.run([sys.executable, str(script), *args], capture_output=True).returncode
-
-
-def run_quality_script(*args: str) -> int:
-    """Run ingest/quality.py as a script, not an import, and return its exit code; catches code placed after the __main__ guard."""
-    import subprocess
-    import sys
-    script = pathlib.Path(__file__).resolve().parent.parent / "ingest" / "quality.py"
-    return subprocess.run([sys.executable, str(script), *args], capture_output=True).returncode
+    return subprocess.run([sys.executable, str(script), *args], check=False, capture_output=True).returncode

@@ -1,5 +1,6 @@
-# Runs on the cluster's own ARC runners (arc-runner-set), which are
-# ephemeral pods on the k8s workers.
+# Runs on GitHub-hosted runners. The repo is public, so the cluster's own ARC
+# runners are deliberately not used: a pull request from a fork would run its
+# code inside the cluster.
 #
 # Deliberately does NOT touch object storage: CI validates the code, not the
 # data. Anything needing S3 credentials belongs in a scheduled job with a
@@ -30,17 +31,10 @@ jobs:
           pip install --quiet -r requirements-dev.txt
 
       - name: Lint
-        run: ruff check ingest/
+        run: ruff check ingest/ tests/
 
       - name: Compile
-        run: python -m compileall -q ingest/
+        run: python -m compileall -q ingest/ tests/
 
       - name: Offline checks
-        run: python tests/test_transform.py
-
-      - name: Transform smoke test
-        # Proves the JSON -> Parquet transform and the nested payload access
-        # work, using synthetic events rather than reaching out to
-        # gharchive.org. Fast, offline, and it fails loudly if the schema
-        # handling regresses.
         run: python tests/test_transform.py

@@ -226,3 +226,5 @@ a positive one with a leaky split.
   recount; reachability ceiling 0.479, random floor 2.3e-05. Written down in
   `results/baseline_most_popular.md`. With its merge, every exit criterion
   above holds. Details in `milestone_01_step7.md`.
+- **Step 7 merged** as `2c3d9e5` (PR #5), 2026-11-30. **Milestone 1 is complete:**
+  every exit criterion above holds. Milestone 2 (the recommender) is next.

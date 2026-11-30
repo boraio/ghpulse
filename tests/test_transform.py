@@ -126,10 +126,11 @@ def parquet_count(path) -> int | None:
     return duckdb.connect().execute(f"SELECT count(*) FROM read_parquet('{path}')").fetchone()[0]
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def silver_one_result():
     """Write a synthetic bronze hour to a temp dir, run silver.silver_one on it once, return (record, root)."""
     import pathlib
+
     import backfill
     import silver
     root = pathlib.Path(tempfile.mkdtemp(prefix="silver_one_"))
@@ -161,7 +162,7 @@ def main() -> int:
     con = duckdb.connect()
     con.execute(TRANSFORM.format(date="2026-09-14", hour=12, src=src, dst=dst))
 
-    q = lambda sql: con.execute(sql).fetchone()[0]  # noqa: E731
+    q = lambda sql: con.execute(sql).fetchone()[0]
     src_pq = f"read_parquet('{dst}')"
 
     results = [
@@ -192,16 +193,16 @@ def main() -> int:
 
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "ingest"))
     import backfill
-    import fetch
-    import eval_runner_fixtures
-    import eval_queries
-    import evaluate
     import eval_fixtures
-    import gold_runner_fixtures
+    import eval_queries
+    import eval_runner_fixtures
+    import evaluate
+    import fetch
     import gold
     import gold_fixtures
-    import quality_fixtures
+    import gold_runner_fixtures
     import quality
+    import quality_fixtures
     import silver
 
     results += [
@@ -264,8 +265,8 @@ def main() -> int:
     ]
 
     import gzip
-    import urllib.error
     import http.client
+    import urllib.error
     import zlib
 
     def http_error(code):
