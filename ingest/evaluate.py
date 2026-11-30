@@ -17,6 +17,21 @@ def popularity_sql(train: str = "interactions_train", since: str | None = None) 
     )
 
 
+def metrics_sql(recs: str = "recommendations", targets: str = "test_targets", k: int = K) -> str:
+    """Per evaluable actor: number of test repos, hits in the top k, Recall@k, NDCG@k (binary relevance) and whether any hit."""
+    return "SELECT 1 AS x"  # stub: metrics_sql
+
+
+def reach_sql(train: str = "interactions_train", targets: str = "test_targets") -> str:
+    """Per evaluable actor: share of their test repos that exist in training at all (the reachability ceiling)."""
+    return "SELECT 1 AS x"  # stub: reach_sql
+
+
+def random_floor_sql(train: str = "interactions_train", targets: str = "test_targets", k: int = K) -> str:
+    """Per evaluable actor: expected Recall@k of k repos drawn uniformly from the training repos they have not seen."""
+    return "SELECT 1 AS x"  # stub: random_floor_sql
+
+
 def recommend_sql(train: str = "interactions_train", targets: str = "test_targets", pop: str = "popularity", k: int = K) -> str:
     """Top-k popular repos per evaluable actor, skipping repos already in that actor's training history."""
     # Enough candidates that every actor still has k after removing what they have seen.
