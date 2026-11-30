@@ -1,7 +1,7 @@
 # Milestone 1, step 7: the most-popular baseline (pre-registration, progress)
 
-Status as of 2026-11-30: **done; results committed on branch `baseline`
-(`960d0ff`), PR open.** 168 PASS, `ruff check ingest/` clean. This page's protocol section was
+Status as of 2026-11-30: **done and merged to `main` as `2c3d9e5`** (PR #5,
+squash), 168 PASS, CI green. This page's protocol section was
 written before any baseline number existed; changes after the first score are
 recorded here with a reason, never silently.
 
@@ -43,16 +43,21 @@ evaluable actors; k = 10.
   carries only the final file. The metric code is unchanged since `955f824`.
 - With the merge, every milestone 1 exit criterion holds.
 
-## Open items carried forward (not milestone 1)
+## Open items after step 7 (all resolved 2026-11-30)
 
-- **Milestone 2 rule, to confirm:** a model must beat **both** baselines on
-  Recall@10 (and report NDCG@10, coverage and mean popularity rank beside them).
-- `tests/quality_fixtures.py` defines `run_quality_script` twice (ruff F811,
-  identical bodies, most likely a duplicate insertion in step 4). Harmless;
-  remove in a small hygiene PR.
-- CI lints only `ingest/` (`ruff check ingest/`); `ruff check .` reports 17
-  findings in `tests/` (import order, `lru_cache(maxsize=None)`, `subprocess.run`
-  without `check`, the F811 above). Bringing `tests/` under lint is the same PR.
+- **Milestone 2 rule:** decided; a model must beat **both** baselines, beyond
+  noise (decisions 1 and 2 in `milestone_02.md`).
+- The hygiene PR (branch `hygiene`) resolved the rest:
+  - the duplicate `run_quality_script` in `tests/quality_fixtures.py` (ruff
+    F811, identical bodies, most likely a duplicate insertion in step 4) was
+    removed (`7beb65c`);
+  - `tests/` is now linted in CI. Of the 17 findings: 7 fixed by ruff's safe
+    fixes, 3 by an explicit `check=False` on `subprocess.run` (the helpers read
+    the exit code on purpose), 1 by making `test_transform.py` executable, and
+    4 (PLC3002 × 3, BLE001) ignored for `test_transform.py` only, with the
+    reason in `ruff.toml`;
+  - CI ran the offline suite twice ("Offline checks" and "Transform smoke
+    test", the same command); it now runs once.
 
 Data: `s3://ghpulse/gold/` from step 6 (window Sep 6 – Oct 5, cutoff
 2026-09-29 00:00 UTC, 81 automation actors excluded).

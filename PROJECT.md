@@ -67,7 +67,8 @@ reason is written down. Plan as of 2026-11-30:
 
 - **Ceph RadosGW:** all data and manifests (in use since milestone 0).
 - **Spark on Kubernetes:** ALS in milestone 2, and any later step that needs a
-  real shuffle.
+  real shuffle. Spark work (jobs, submission, their configuration) belongs to
+  this project (agreed 2026-11-30).
 - **A Kubernetes CronJob with a service account:** scheduled hourly ingest, then
   silver, then the quality gates (milestone 3). This is also where live checks
   that need S3 credentials belong.
@@ -152,11 +153,12 @@ built over it and the gates report 0 violations across all 720 hours (details:
 
 **Step 6 (gold) is done** and merged as `49028d6` (2026-11-20): interactions, test targets and repo
 funnel for the fixed window, 81 automation actors excluded, 25,270 evaluable
-actors (see **`milestone_01_step6.md`**). **Step 7 (most-popular baseline) is done** (2026-11-30, branch `baseline`, PR
-open): Recall@10 0.0081 / NDCG@10 0.0035 (all training) and 0.0091 / 0.0048 (last 7
+actors (see **`milestone_01_step6.md`**). **Step 7 (most-popular baseline) is done** and merged as `2c3d9e5` (PR #5,
+2026-11-30): Recall@10 0.0081 / NDCG@10 0.0035 (all training) and 0.0091 / 0.0048 (last 7
 training days), confirmed by an independent recount; ceiling 0.479, random floor
 2.3e-05 (see **`milestone_01_step7.md`**). The results are committed in
-`results/baseline_most_popular.md`; merging the branch closes milestone 1. Window decision and
+`results/baseline_most_popular.md`; **milestone 1 is complete.** Milestone 2 (the recommender) is next; its plan
+and pre-registration are in **`milestone_02.md`**. Window decision and
 capture-break record: **`milestone_01_measurements.md`**.
 
 ## Milestones
@@ -166,7 +168,7 @@ capture-break record: **`milestone_01_measurements.md`**.
 One hour of GH Archive as Parquet on Ceph, partitioned by date and hour,
 queryable from DuckDB, with offline tests in CI.
 
-### Milestone 1 — a month of data, and a silver layer
+### Milestone 1 — a month of data, and a silver layer ✅
 
 See **`milestone_01.md`** for scope, the four open decisions, order of work and
 exit criteria. In short: a resumable backfill with a manifest, a week ingested
@@ -179,6 +181,13 @@ temporal split. Progress on step 0 is in `milestone_01_step0.md`.
 - Item–item kNN on co-occurrence
 - Spark ALS on implicit feedback
 - Optionally a two-tower model if the earlier stages justify it
+
+Plan and pre-registration: **`milestone_02.md`** (agreed 2026-11-30),
+scoped as a comprehensive proof of concept: every piece working end to end on
+the platform, each model run once with settings declared before any score, no
+tuning; accuracy comes later. A model counts as an improvement only if it beats
+**both** most-popular baselines on Recall@10, with a paired bootstrap interval
+above zero; whether it does is reported either way.
 
 **Exit criteria**: a table comparing most-popular, kNN and ALS on the same
 temporal split with the same metrics. A model that beats the baseline on
@@ -276,9 +285,12 @@ Each of these cost real time. Do not relitigate them without evidence.
   and the FAIL/PASS counts both print 0 (a PASS count of 0 is the tell).
 - Dependencies in `requirements.txt`; dev tools in `requirements-dev.txt`
   (which pulls in `requirements.txt` and pins `ruff==0.17.1`; CI installs it).
-- Lint: `ruff.toml` sets only `target-version = "py312"`, so the rule set is the
-  pinned ruff version's default (407 rules at 0.17.1). Changing the pin is the
-  only thing that changes the rules; review the lint output when bumping it.
+- Lint: CI runs `ruff check ingest/ tests/` (`tests/` since 2026-11-30).
+  `ruff.toml` sets `target-version = "py312"` and one per-file ignore (PLC3002
+  and BLE001 in `tests/test_transform.py`, with the reason in the file);
+  otherwise the rule set is the pinned ruff version's default (407 rules at
+  0.17.1). Changing the pin is the only thing that changes the rules; review
+  the lint output when bumping it.
   The `# noqa: SIM114` lines in `plan()` are deliberate: the merge ruff
   suggests is the `A or B and C` shape that once hid a bug there.
 - Comments explain **why**, not what the next line does. Never state a claim
@@ -400,6 +412,23 @@ wrong in milestone 1 step 0.
   0.0 was chosen so that a failed prompt fails the same way each time, which
   suits diagnosing failures over re-sending them. aider's own default when the
   file is absent was not checked.
+- **Each aider edit is one shell block with `--message-file`** (2026-11-30). A
+  quoted heredoc writes the prompt to `/tmp/p_<name>.txt`, then `GIT_PAGER=cat
+  aider --map-tokens 0 --message-file <file> <target>` runs it once and exits.
+  The heredoc keeps the prompt exact; prompts given as nested quote blocks in
+  chat had made it unclear what to paste where.
+- **In `--message-file` mode aider answers its own questions with the
+  default.** It adds any repo file named in the prompt *or in the model's
+  reply*, so removing a CI step whose `run:` line names
+  `tests/test_transform.py` pulled that file in and overran the 16k context
+  three times (2026-11-30). Keep file names out of prompts; when a correct reply
+  must quote such a line, aider cannot make the edit while that file exceeds the
+  context, and a guarded script is the fallback (`75ad1f9`). Whether this mode
+  also accepts the lint and test auto-fix offers by default is not verified:
+  read the output after each run.
+- **Re-running a prompt whose edit already landed** fails with "The REPLACE
+  lines are already in …" and changes nothing. Check `git log` before
+  re-running a prompt.
 
 ## Non-goals
 
