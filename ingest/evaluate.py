@@ -79,3 +79,7 @@ def recommend_sql(train: str = "interactions_train", targets: str = "test_target
         f"WHERE NOT EXISTS (SELECT 1 FROM {train} s WHERE s.actor_id = a.actor_id AND s.repo_id = p.repo_id)"
         f") QUALIFY pos <= {k}"
     )
+
+
+if __name__ == "__main__":
+    sys.exit(main())
