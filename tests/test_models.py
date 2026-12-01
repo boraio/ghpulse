@@ -31,6 +31,7 @@ def raises(exc_type, fn) -> bool:
 def main() -> int:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "ingest"))
     import eval_fixtures
+    import eval_queries
     import evaluate
 
     one_rec = "(SELECT 2::BIGINT AS actor_id, 2::BIGINT AS repo_id, 1 AS pos)"
