@@ -17,6 +17,17 @@ def check(label: str, got, want) -> bool:
     return ok
 
 
+def raises(exc_type, fn) -> bool:
+    """Whether calling fn raises exc_type; any other exception counts as no, so a broken check prints FAIL."""
+    try:
+        fn()
+    except exc_type:
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+    return False
+
+
 def main() -> int:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "ingest"))
     import eval_fixtures
