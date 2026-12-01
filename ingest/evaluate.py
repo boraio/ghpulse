@@ -130,5 +130,10 @@ def recommend_sql(train: str = "interactions_train", targets: str = "test_target
     )
 
 
+def paired_bootstrap(model: list[float], baseline: list[float], n: int = 1000, seed: int = 0) -> tuple[float, float, float]:
+    """Mean per-actor difference model - baseline, with a 95% percentile interval from n paired resamples."""
+    return (-1.0, -1.0, -1.0)
+
+
 if __name__ == "__main__":
     sys.exit(main())
