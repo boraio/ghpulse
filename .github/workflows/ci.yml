@@ -31,7 +31,7 @@ jobs:
           pip install --quiet -r requirements-dev.txt
 
       - name: Lint
-        run: ruff check ingest/ tests/
+        run: ruff check ingest/ tests/ jobs/
 
       - name: Compile
         run: python -m compileall -q ingest/ tests/
