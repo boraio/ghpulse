@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Offline checks for milestone 2: scoring any model's recommendations, and the paired bootstrap.
+
+Run as a script, not with pytest. One-line checks inside main(), in the same style as the transform checks.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+
+def check(label: str, got, want) -> bool:
+    """Print one PASS or FAIL line and return whether got equals want."""
+    ok = got == want
+    print(f"  {'PASS' if ok else 'FAIL'}  {label}: {got!r}" + ("" if ok else f" (expected {want!r})"))
+    return ok
+
+
+def main() -> int:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "ingest"))
+    import eval_fixtures
+    import evaluate
+
+    one_rec = "(SELECT 2::BIGINT AS actor_id, 2::BIGINT AS repo_id, 1 AS pos)"
+    results = [
+        check("an actor with targets but no recommendations scores zero and stays in", eval_fixtures.rows(f"SELECT actor_id, hits, round(recall, 4), round(ndcg, 4), hit FROM ({evaluate.metrics_sql(one_rec, 'targets', 2)})"), [(2, 1, 0.5, 0.6131, True), (4, 0, 0.0, 0.0, False)]),
+    ]
+    failed = results.count(False)
+    print(f"{len(results) - failed} PASS, {failed} FAIL")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
