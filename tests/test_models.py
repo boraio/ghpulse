@@ -44,6 +44,7 @@ def main() -> int:
         check("bootstrap: interval brackets the mean", evaluate.paired_bootstrap([1.0, 0.0, 1.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0, 1.0], seed=3)[1] <= 0.4 <= evaluate.paired_bootstrap([1.0, 0.0, 1.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0, 1.0], seed=3)[2], True),
         check("bootstrap: same seed, same result", evaluate.paired_bootstrap([1.0, 0.0, 1.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0, 1.0], seed=3) == evaluate.paired_bootstrap([1.0, 0.0, 1.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0, 1.0], seed=3), True),
         check("bootstrap: unequal lengths raise ValueError", raises(ValueError, lambda: evaluate.paired_bootstrap([1.0], [1.0, 0.0])), True),
+        check("summarise reproduces the all-training baseline row (k = 2)", [round(x, 4) for x in evaluate.summarise(eval_fixtures.eval_con(), eval_queries.recs(), "train", "targets", eval_queries.pop(), 2)], [0.75, 0.8066, 1.0, 0.75, 2.25]),
     ]
     failed = results.count(False)
     print(f"{len(results) - failed} PASS, {failed} FAIL")
