@@ -38,3 +38,6 @@ jobs:
 
       - name: Offline checks
         run: python tests/test_transform.py
+
+      - name: Model checks
+        run: python tests/test_models.py
