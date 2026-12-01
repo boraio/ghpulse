@@ -89,7 +89,10 @@ reason is written down. Plan as of 2026-11-30:
 - **Credentials**: `AWS_*` env vars loaded by the `s3env` shell helper from
   `/etc/jenga.env`. Never in the repo.
 - **Spark**: `spark-client` against the Kubernetes cluster (not Kyuubi — see
-  non-goals)
+  non-goals), in its own namespace and service account, both named `ghpulse`,
+  configured with `service-account-registry add-config` (the S3 keys live in
+  the account's Kubernetes secret). Jobs live in `jobs/`. Setup and the first
+  run are in `milestone_02.md`, step 1.
 - **CI**: GitHub Actions on GitHub-hosted `ubuntu-latest` runners, since the repo
   became public (2026-11-12); the self-hosted ARC runners in the cluster were used before
 - **Repo**: `boraio/ghpulse`
