@@ -36,6 +36,13 @@ def main() -> int:
     one_rec = "(SELECT 2::BIGINT AS actor_id, 2::BIGINT AS repo_id, 1 AS pos)"
     results = [
         check("an actor with targets but no recommendations scores zero and stays in", eval_fixtures.rows(f"SELECT actor_id, hits, round(recall, 4), round(ndcg, 4), hit FROM ({evaluate.metrics_sql(one_rec, 'targets', 2)})"), [(2, 1, 0.5, 0.6131, True), (4, 0, 0.0, 0.0, False)]),
+        check("bootstrap: identical inputs give (0, 0, 0)", evaluate.paired_bootstrap([0.5, 0.0, 1.0], [0.5, 0.0, 1.0]), (0.0, 0.0, 0.0)),
+        check("bootstrap: a constant +0.5 shift gives (0.5, 0.5, 0.5)", evaluate.paired_bootstrap([1.0, 0.5, 0.75], [0.5, 0.0, 0.25]), (0.5, 0.5, 0.5)),
+        check("bootstrap: mean difference on a varied input", evaluate.paired_bootstrap([1.0, 0.0, 1.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0, 1.0])[0], 0.4),
+        check("bootstrap: interval has width on a varied input", evaluate.paired_bootstrap([1.0, 0.0, 1.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0, 1.0], seed=3)[1] < evaluate.paired_bootstrap([1.0, 0.0, 1.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0, 1.0], seed=3)[2], True),
+        check("bootstrap: interval brackets the mean", evaluate.paired_bootstrap([1.0, 0.0, 1.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0, 1.0], seed=3)[1] <= 0.4 <= evaluate.paired_bootstrap([1.0, 0.0, 1.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0, 1.0], seed=3)[2], True),
+        check("bootstrap: same seed, same result", evaluate.paired_bootstrap([1.0, 0.0, 1.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0, 1.0], seed=3) == evaluate.paired_bootstrap([1.0, 0.0, 1.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0, 1.0], seed=3), True),
+        check("bootstrap: unequal lengths raise ValueError", raises(ValueError, lambda: evaluate.paired_bootstrap([1.0], [1.0, 0.0])), True),
     ]
     failed = results.count(False)
     print(f"{len(results) - failed} PASS, {failed} FAIL")
