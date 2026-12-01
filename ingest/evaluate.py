@@ -142,5 +142,10 @@ def paired_bootstrap(model: list[float], baseline: list[float], n: int = 1000, s
     return sum(diffs) / len(diffs), means[int(0.025 * n)], means[int(0.975 * n) - 1]
 
 
+def summarise(con, recs: str = "recs", train: str = "interactions_train", targets: str = "test_targets", pop_all: str = "pop_all", k: int = K) -> tuple:
+    """Recall@k, NDCG@k and HitRate@k (means per actor), catalogue coverage, and mean all-training popularity rank of recs."""
+    return (-1.0, -1.0, -1.0, -1.0, -1.0)
+
+
 if __name__ == "__main__":
     sys.exit(main())
