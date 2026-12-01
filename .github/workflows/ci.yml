@@ -31,10 +31,10 @@ jobs:
           pip install --quiet -r requirements-dev.txt
 
       - name: Lint
-        run: ruff check ingest/ tests/
+        run: ruff check ingest/ tests/ jobs/
 
       - name: Compile
-        run: python -m compileall -q ingest/ tests/
+        run: python -m compileall -q ingest/ tests/ jobs/
 
       - name: Offline checks
         run: python tests/test_transform.py

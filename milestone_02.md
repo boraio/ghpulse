@@ -1,7 +1,6 @@
 # Milestone 2: the recommender (plan and pre-registration)
 
-Status as of 2026-11-30: **plan agreed, scoped as a proof of concept, nothing
-built.** Milestone 1 is complete (`2c3d9e5`); the baselines in
+Status as of 2026-12-01: **steps 0 (measurements) and 1 (Spark smoke test) done; no model built.** Milestone 1 is complete (`2c3d9e5`); the baselines in
 `results/baseline_most_popular.md` are fixed and are not re-scored except by the
 same code on the same gold.
 
@@ -71,8 +70,7 @@ either way.
 from the summed pair weight (the step 6 `WEIGHTS`). **rank 32, regParam 0.1,
 alpha 10, 15 iterations, fixed seed.** These are common starting values, not
 tuned ones, and are reported as such.
-To verify before building: MLlib ALS needs integer ids, so check `max(actor_id)`
-and `max(repo_id)` against 2^31 − 1.
+MLlib ALS needs integer ids: checked in step 0, both fit (below).
 
 ## One scoring path for every model
 
@@ -83,15 +81,18 @@ same code. The bootstrap is added there.
 
 ## Order of work (test-first, aider first)
 
-Done before step 0 (off-milestone, 2026-11-30): a hygiene PR removed the
+Done before step 0 (off-milestone, 2026-11-30, merged as `1a46794`, PR #6): a
+hygiene PR removed the
 duplicate `run_quality_script`, brought `tests/` under ruff in CI (one scoped
 ignore, with its reason) and made CI run the suite once. Details in
 `milestone_01_step7.md`.
 
 0. **Measurements:** id ranges against 2^31 − 1, co-occurrence pair count.
+   Done 2026-12-01; results in "Step 0 measurements" below.
 1. **Spark smoke test on the cluster:** a job submitted with `spark-client`
    reads `s3://ghpulse/gold/interactions_train` from Ceph and writes a row count
-   back. Credentials from the environment, never in the repo.
+   back. Credentials from the environment, never in the repo. Done 2026-12-01;
+   see "Step 1: Spark on the cluster" below.
 2. **Scoring path:** `evaluate.py` scores a recommendations table from any
    model; bootstrap intervals.
 3. **Item-kNN:** fitted with the declared setting, scored on test once.
@@ -126,3 +127,73 @@ Spark checks in local mode is to be tested, not assumed.
   grids: kNN neighbours ∈ {20, 50, 100}; ALS rank ∈ {16, 32, 64}, regParam ∈
   {0.01, 0.1}, alpha ∈ {1, 10, 40}.
 - A binary-weight ALS run as a sensitivity check on the interaction weights.
+
+## Step 0 measurements (2026-12-01)
+
+Training data only, plus the list of evaluable actor ids (no test target repos
+were read). From `gold/interactions_train`, copied once into a local DuckDB file.
+
+- Cross-check: 424,020 pairs, 327,704 actors, 207,490 repos (as in step 6).
+- **Ids fit MLlib's integer range:** `actor_id` 7 … 335,246,132; `repo_id`
+  130 … 1,393,948,454 (65% of 2^31 − 1). Fine for this window; GitHub repo ids
+  keep growing, so a dense re-index is the durable choice later, not needed now.
+- **History per actor:** median 1 repo, p99 5, max 50 (the automation cap).
+- **Co-occurrence is small:** the self-join is 294,548 rows; 286,030 distinct
+  repo pairs; 92,194 of the 207,490 training repos (44%) have at least one
+  neighbour. Each query ran in well under a second.
+- **Engine for item-kNN: DuckDB.** A 300k-row join is a scan, not a shuffle;
+  running it in Spark would be using the cluster for its own sake. Spark keeps
+  its real job, ALS.
+- **kNN candidates per evaluable actor** (repos co-occurring with their history,
+  not already seen; upper bound, ignoring the 50-neighbour cap), 25,270 actors:
+  **10,552 (42%) have none**, 5,970 (24%) have 1–9, 8,748 (35%) have 10 or more;
+  median 2. So item-kNN cannot fill ten slots for most actors, and what it does
+  with the gap is declared below.
+
+### Item-kNN variants (agreed 2026-12-01, before any kNN score)
+
+Two variants are scored, both declared now.
+- **Primary, pure kNN:** only its own candidates, even when fewer than 10
+  (empty slots count as misses). Measures what co-occurrence alone can do.
+- **Secondary, kNN with popularity fill:** empty slots filled from the
+  all-training most-popular ranking, excluding seen and already-recommended
+  repos; the share of filled slots is reported beside the scores.
+
+## Step 1: Spark on the cluster (2026-12-01)
+
+**Result:** `jobs/smoke_count.py`, submitted with `spark-client.spark-submit
+--username ghpulse --namespace ghpulse --deploy-mode cluster`, read
+`s3a://ghpulse/gold/interactions_train/` from Ceph and printed
+`ghpulse-smoke rows=424020` (the step 6 count). The driver ran on node `zeru`,
+exit code 0, application phase `Succeeded`, about 30 s from submit. The written
+count was read back independently from DuckDB: `rows = 424020` at
+`s3://ghpulse/models/_smoke/count/`.
+
+**Setup (Spark configuration, in this project's scope):**
+
+- `spark-client` 3.5.8 (snap, `3.5/stable`). The cluster's `spark` namespace is
+  a Charmed Spark deployment with an integration hub related to an S3
+  integrator; the hub wrote S3 settings for the existing account `boon:midi`
+  (endpoint `http://10.0.20.252:80`, path-style, no SSL, event logs and uploads
+  in the older `sila` bucket).
+- A dedicated namespace and service account: `kubectl create namespace ghpulse`,
+  then `spark-client.service-account-registry create --username ghpulse
+  --namespace ghpulse`.
+- **The integration hub did not configure the new account** (no
+  `integrator-hub-conf-ghpulse` secret after more than 5 minutes). Why is a
+  question for the cluster project. Instead the account carries its own
+  settings via `service-account-registry add-config`: the same endpoint,
+  path-style, SSL-off and `SimpleAWSCredentialsProvider` settings, the
+  `s3env` access and secret keys passed as shell variables, and
+  `spark.kubernetes.file.upload.path=s3a://ghpulse/_spark/uploads`. The keys
+  live in the account's Kubernetes secret (`spark8t-sa-conf-ghpulse`), never in
+  the repo or a file. Event logging is off: the history server reads `sila`.
+  If the hub later configures `ghpulse` as well, which settings win is not
+  known; `get-config` shows it.
+- **A harmless error at shutdown:** after the job finished, Spark tried to delete
+  persistent volume claims labelled with the app and was refused (`cannot
+  deletecollection resource "persistentvolumeclaims"`). It is logged through
+  `tryLogNonFatalError`, the job uses no PVCs, and the exit code was 0. Left
+  as is; the fix (an RBAC grant or a Spark setting) is not tested.
+- CI now lints and compiles `jobs/` as well (`compileall` needs no PySpark).
+
