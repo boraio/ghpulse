@@ -133,7 +133,13 @@ def recommend_sql(train: str = "interactions_train", targets: str = "test_target
 
 def paired_bootstrap(model: list[float], baseline: list[float], n: int = 1000, seed: int = 0) -> tuple[float, float, float]:
     """Mean per-actor difference model - baseline, with a 95% percentile interval from n paired resamples."""
-    return (-1.0, -1.0, -1.0)
+    if len(model) != len(baseline):
+        raise ValueError(f"paired_bootstrap needs equal lengths, got {len(model)} and {len(baseline)}")
+    diffs = [m - b for m, b in zip(model, baseline, strict=True)]
+    rng = random.Random(seed)
+    means = sorted(sum(rng.choices(diffs, k=len(diffs))) / len(diffs) for _ in range(n))
+    # Percentile interval: with n = 1000 resamples, the 26th and 975th smallest means.
+    return sum(diffs) / len(diffs), means[int(0.025 * n)], means[int(0.975 * n) - 1]
 
 
 if __name__ == "__main__":
