@@ -161,7 +161,11 @@ def recall_by_actor(con, recs: str = "recs", targets: str = "test_targets", k: i
 
 def recs_violations(con, recs: str = "recs", train: str = "interactions_train", k: int = K) -> tuple:
     """Integrity of a recommendations table, as counts that must all be 0 before it is scored: positions outside 1..k, (actor, repo) pairs repeated, (actor, position) pairs repeated, and repos already in the actor's training history."""
-    return (-1, -1, -1, -1)
+    out_of_range = con.execute(f"SELECT count(*) FROM {recs} WHERE pos < 1 OR pos > {k}").fetchone()[0]
+    repeated_pairs = con.execute(f"SELECT count(*) FROM (SELECT actor_id, repo_id FROM {recs} GROUP BY ALL HAVING count(*) > 1)").fetchone()[0]
+    repeated_positions = con.execute(f"SELECT count(*) FROM (SELECT actor_id, pos FROM {recs} GROUP BY ALL HAVING count(*) > 1)").fetchone()[0]
+    seen = con.execute(f"SELECT count(*) FROM {recs} r WHERE EXISTS (SELECT 1 FROM {train} s WHERE s.actor_id = r.actor_id AND s.repo_id = r.repo_id)").fetchone()[0]
+    return out_of_range, repeated_pairs, repeated_positions, seen
 
 
 if __name__ == "__main__":
