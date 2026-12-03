@@ -21,6 +21,11 @@ def similarity_sql(train: str = "interactions_train", neighbours: int = NEIGHBOU
     )
 
 
+def knn_recs_sql(train: str = "interactions_train", targets: str = "test_targets", sim: str = "knn_sim", pop: str = "pop_all", k: int = 10) -> str:
+    """Pure item-kNN: per evaluable actor, unseen repos scored by summed similarity to their training repos; top k, ties by popularity rank then repo_id; may give fewer than k."""
+    return "SELECT NULL::BIGINT AS actor_id, NULL::BIGINT AS repo_id, NULL::BIGINT AS pos WHERE false"
+
+
 def main(argv=None) -> int:
     """Fit item-kNN on gold and write the pure and popularity-filled recommendation tables."""
     return 1
