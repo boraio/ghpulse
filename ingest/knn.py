@@ -33,6 +33,11 @@ def knn_recs_sql(train: str = "interactions_train", targets: str = "test_targets
     )
 
 
+def fill_sql(knn: str = "knn_recs", train: str = "interactions_train", targets: str = "test_targets", pop: str = "pop_all", k: int = 10) -> str:
+    """kNN with popularity fill: each actor's kNN list, then empty slots up to k filled from the popularity ranking, skipping seen and already-recommended repos; filled marks the fill."""
+    return "SELECT NULL::BIGINT AS actor_id, NULL::BIGINT AS repo_id, NULL::BIGINT AS pos, NULL::BOOLEAN AS filled WHERE false"
+
+
 def main(argv=None) -> int:
     """Fit item-kNN on gold and write the pure and popularity-filled recommendation tables."""
     return 1
