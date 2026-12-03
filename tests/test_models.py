@@ -45,6 +45,8 @@ def main() -> int:
         check("bootstrap: same seed, same result", evaluate.paired_bootstrap([1.0, 0.0, 1.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0, 1.0], seed=3) == evaluate.paired_bootstrap([1.0, 0.0, 1.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0, 1.0], seed=3), True),
         check("bootstrap: unequal lengths raise ValueError", raises(ValueError, lambda: evaluate.paired_bootstrap([1.0], [1.0, 0.0])), True),
         check("summarise reproduces the all-training baseline row (k = 2)", [round(x, 4) for x in evaluate.summarise(eval_fixtures.eval_con(), eval_queries.recs(), "train", "targets", eval_queries.pop(), 2)], [0.75, 0.8066, 1.0, 0.75, 2.25]),
+        check("recall_by_actor on the baseline, in actor order", evaluate.recall_by_actor(eval_fixtures.eval_con(), eval_queries.recs(), "targets", 2), [0.5, 1.0]),
+        check("recall_by_actor keeps an actor with no recommendations, as 0", evaluate.recall_by_actor(eval_fixtures.eval_con(), one_rec, "targets", 2), [0.5, 0.0]),
     ]
     failed = results.count(False)
     print(f"{len(results) - failed} PASS, {failed} FAIL")
