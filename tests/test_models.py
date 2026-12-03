@@ -61,6 +61,9 @@ def main() -> int:
         check("knn pure recommendations: actor 2 gets [3, 2], actor 4 only [1]", eval_fixtures.rows(f"SELECT actor_id, repo_id, pos FROM {knn_queries.recs()}"), [(2, 2, 2), (2, 3, 1), (4, 1, 1)]),
         check("knn pure scored: actor 2 hit at position 2, actor 4 hit at position 1", eval_fixtures.rows(f"SELECT actor_id, recall, round(ndcg, 4) FROM ({evaluate.metrics_sql(knn_queries.recs(), 'targets', 2)})"), [(2, 0.5, 0.3869), (4, 1.0, 1.0)]),
         check("knn pure recommendations pass recs_violations", evaluate.recs_violations(eval_fixtures.eval_con(), knn_queries.recs(), "train", 2), (0, 0, 0, 0)),
+        check("knn fill: actor 4's empty second slot becomes repo 3, marked filled", eval_fixtures.rows(f"SELECT actor_id, repo_id, pos, filled FROM {knn_queries.filled()}"), [(2, 2, 2, False), (2, 3, 1, False), (4, 1, 1, False), (4, 3, 2, True)]),
+        check("knn fill: filled share is 1 of 4 slots", eval_fixtures.rows(f"SELECT avg(filled::INT) FROM {knn_queries.filled()}"), [(0.25,)]),
+        check("knn fill recommendations pass recs_violations", evaluate.recs_violations(eval_fixtures.eval_con(), knn_queries.filled(), "train", 2), (0, 0, 0, 0)),
     ]
     failed = results.count(False)
     print(f"{len(results) - failed} PASS, {failed} FAIL")
