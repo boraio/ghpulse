@@ -35,7 +35,19 @@ def knn_recs_sql(train: str = "interactions_train", targets: str = "test_targets
 
 def fill_sql(knn: str = "knn_recs", train: str = "interactions_train", targets: str = "test_targets", pop: str = "pop_all", k: int = 10) -> str:
     """kNN with popularity fill: each actor's kNN list, then empty slots up to k filled from the popularity ranking, skipping seen and already-recommended repos; filled marks the fill."""
-    return "SELECT NULL::BIGINT AS actor_id, NULL::BIGINT AS repo_id, NULL::BIGINT AS pos, NULL::BOOLEAN AS filled WHERE false"
+    # Enough popular candidates that k slots can still be filled after removing seen and already-recommended repos.
+    seen_max = f"(SELECT max(n) FROM (SELECT actor_id, count(*) AS n FROM {train} GROUP BY actor_id))"
+    return (
+        f"WITH a AS (SELECT DISTINCT actor_id FROM {targets}), "
+        f"m AS (SELECT a.actor_id, count(r.repo_id) AS n FROM a LEFT JOIN {knn} r USING (actor_id) GROUP BY a.actor_id), "
+        f"c AS (SELECT a.actor_id, p.repo_id, p.rank FROM a CROSS JOIN (SELECT repo_id, rank FROM {pop} WHERE rank <= 2 * {k} + {seen_max}) p "
+        f"WHERE NOT EXISTS (SELECT 1 FROM {train} s WHERE s.actor_id = a.actor_id AND s.repo_id = p.repo_id) "
+        f"AND NOT EXISTS (SELECT 1 FROM {knn} r WHERE r.actor_id = a.actor_id AND r.repo_id = p.repo_id)), "
+        "f AS (SELECT actor_id, repo_id, row_number() OVER (PARTITION BY actor_id ORDER BY rank) AS fpos FROM c) "
+        f"SELECT actor_id, repo_id, pos, false AS filled FROM {knn} "
+        "UNION ALL "
+        f"SELECT f.actor_id, f.repo_id, m.n + f.fpos AS pos, true AS filled FROM f JOIN m USING (actor_id) WHERE m.n + f.fpos <= {k}"
+    )
 
 
 def main(argv=None) -> int:
