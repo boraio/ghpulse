@@ -58,6 +58,9 @@ def main() -> int:
         check("score_model refuses a table with a seen repo: exit 3, no file", model_runner_fixtures.run("seen"), (3, "")),
         check("knn similarity on the fixture: cosine of co-occurring repos, both directions", eval_fixtures.rows(f"SELECT repo_id, neighbour_id, round(sim, 4) FROM ({knn.similarity_sql('train', 50)})"), [(1, 2, 0.4082), (1, 3, 0.5774), (2, 1, 0.4082), (3, 1, 0.5774)]),
         check("knn keeps only the top neighbour per repo with neighbours=1", eval_fixtures.rows(f"SELECT repo_id, neighbour_id FROM ({knn.similarity_sql('train', 1)})"), [(1, 3), (2, 1), (3, 1)]),
+        check("knn pure recommendations: actor 2 gets [3, 2], actor 4 only [1]", eval_fixtures.rows(f"SELECT actor_id, repo_id, pos FROM {knn_queries.recs()}"), [(2, 2, 2), (2, 3, 1), (4, 1, 1)]),
+        check("knn pure scored: actor 2 hit at position 2, actor 4 hit at position 1", eval_fixtures.rows(f"SELECT actor_id, recall, round(ndcg, 4) FROM ({evaluate.metrics_sql(knn_queries.recs(), 'targets', 2)})"), [(2, 0.5, 0.3869), (4, 1.0, 1.0)]),
+        check("knn pure recommendations pass recs_violations", evaluate.recs_violations(eval_fixtures.eval_con(), knn_queries.recs(), "train", 2), (0, 0, 0, 0)),
     ]
     failed = results.count(False)
     print(f"{len(results) - failed} PASS, {failed} FAIL")
