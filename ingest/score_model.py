@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
+import argparse
+import os
 import sys
+
+import backfill
+import duckdb
+import evaluate
+import fetch
 
 
 def main(argv=None) -> int:
