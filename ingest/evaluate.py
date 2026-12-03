@@ -144,7 +144,14 @@ def paired_bootstrap(model: list[float], baseline: list[float], n: int = 1000, s
 
 def summarise(con, recs: str = "recs", train: str = "interactions_train", targets: str = "test_targets", pop_all: str = "pop_all", k: int = K) -> tuple:
     """Recall@k, NDCG@k and HitRate@k (means per actor), catalogue coverage, and mean all-training popularity rank of recs."""
-    return (-1.0, -1.0, -1.0, -1.0, -1.0)
+    recall, ndcg, hit = con.execute(
+        f"SELECT avg(recall), avg(ndcg), avg(hit::INT) FROM ({metrics_sql(recs, targets, k)})"
+    ).fetchone()
+    n_repos = con.execute(f"SELECT count(DISTINCT repo_id) FROM {train}").fetchone()[0]
+    coverage = con.execute(f"SELECT count(DISTINCT repo_id) FROM {recs}").fetchone()[0] / n_repos
+    # Ranked on the all-training popularity for every model, so mean ranks are comparable across models.
+    mean_rank = con.execute(f"SELECT avg(p.rank) FROM {recs} JOIN {pop_all} p USING (repo_id)").fetchone()[0]
+    return recall, ndcg, hit, coverage, mean_rank
 
 
 if __name__ == "__main__":
