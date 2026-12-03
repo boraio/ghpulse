@@ -159,5 +159,10 @@ def recall_by_actor(con, recs: str = "recs", targets: str = "test_targets", k: i
     rows = con.execute(f"SELECT actor_id, recall FROM ({metrics_sql(recs, targets, k)}) ORDER BY actor_id").fetchall()
     return [recall for _, recall in rows]
 
+def recs_violations(con, recs: str = "recs", train: str = "interactions_train", k: int = K) -> tuple:
+    """Integrity of a recommendations table, as counts that must all be 0 before it is scored: positions outside 1..k, (actor, repo) pairs repeated, (actor, position) pairs repeated, and repos already in the actor's training history."""
+    return (-1, -1, -1, -1)
+
+
 if __name__ == "__main__":
     sys.exit(main())
