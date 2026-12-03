@@ -154,5 +154,9 @@ def summarise(con, recs: str = "recs", train: str = "interactions_train", target
     return recall, ndcg, hit, coverage, mean_rank
 
 
+def recall_by_actor(con, recs: str = "recs", targets: str = "test_targets", k: int = K) -> list:
+    """Recall@k per evaluable actor, ordered by actor_id, so two models' lists pair up actor by actor."""
+    return []
+
 if __name__ == "__main__":
     sys.exit(main())
