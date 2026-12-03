@@ -33,6 +33,7 @@ def main() -> int:
     import eval_fixtures
     import eval_queries
     import evaluate
+    import knn
     import model_runner_fixtures
 
     one_rec = "(SELECT 2::BIGINT AS actor_id, 2::BIGINT AS repo_id, 1 AS pos)"
