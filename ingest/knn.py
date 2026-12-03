@@ -23,7 +23,14 @@ def similarity_sql(train: str = "interactions_train", neighbours: int = NEIGHBOU
 
 def knn_recs_sql(train: str = "interactions_train", targets: str = "test_targets", sim: str = "knn_sim", pop: str = "pop_all", k: int = 10) -> str:
     """Pure item-kNN: per evaluable actor, unseen repos scored by summed similarity to their training repos; top k, ties by popularity rank then repo_id; may give fewer than k."""
-    return "SELECT NULL::BIGINT AS actor_id, NULL::BIGINT AS repo_id, NULL::BIGINT AS pos WHERE false"
+    return (
+        f"WITH h AS (SELECT DISTINCT actor_id, repo_id FROM {train} WHERE actor_id IN (SELECT actor_id FROM {targets})), "
+        f"s AS (SELECT h.actor_id, m.neighbour_id AS repo_id, sum(m.sim) AS score FROM h JOIN {sim} m ON m.repo_id = h.repo_id "
+        f"WHERE NOT EXISTS (SELECT 1 FROM {train} x WHERE x.actor_id = h.actor_id AND x.repo_id = m.neighbour_id) "
+        "GROUP BY h.actor_id, m.neighbour_id) "
+        "SELECT s.actor_id, s.repo_id, row_number() OVER (PARTITION BY s.actor_id ORDER BY s.score DESC, p.rank, s.repo_id) AS pos "
+        f"FROM s JOIN {pop} p USING (repo_id) QUALIFY pos <= {k}"
+    )
 
 
 def main(argv=None) -> int:
