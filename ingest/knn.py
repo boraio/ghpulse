@@ -58,7 +58,37 @@ def fill_sql(knn: str = "knn_recs", train: str = "interactions_train", targets: 
 
 def main(argv=None) -> int:
     """Fit item-kNN on gold and write the pure and popularity-filled recommendation tables."""
-    return 1
+    p = argparse.ArgumentParser(description=main.__doc__)
+    p.add_argument("--gold-root", default="s3://ghpulse/gold")
+    p.add_argument("--models-root", default="s3://ghpulse/models")
+    p.add_argument("--neighbours", type=int, default=NEIGHBOURS)
+    p.add_argument("--k", type=int, default=evaluate.K)
+    args = p.parse_args(argv)
+    k = args.k
+    con = duckdb.connect()
+    con.execute("SET enable_progress_bar=false")
+    if args.gold_root.startswith("s3://") or args.models_root.startswith("s3://"):
+        fetch.s3_config(con)
+    for t in ("interactions_train", "test_targets"):
+        con.execute(f"CREATE TABLE {t} AS SELECT * FROM read_parquet('{args.gold_root}/{t}/data.parquet')")
+    con.execute(f"CREATE TABLE pop_all AS {evaluate.popularity_sql('interactions_train')}")
+    con.execute(f"CREATE TABLE knn_sim AS {similarity_sql('interactions_train', args.neighbours)}")
+    con.execute(f"CREATE TABLE knn_recs AS {knn_recs_sql('interactions_train', 'test_targets', 'knn_sim', 'pop_all', k)}")
+    con.execute(f"CREATE TABLE knn_fill AS {fill_sql('knn_recs', 'interactions_train', 'test_targets', 'pop_all', k)}")
+    for name, table in (("knn", "knn_recs"), ("knn-fill", "knn_fill")):
+        path = f"{args.models_root}/{name}/recs/data.parquet"
+        if not path.startswith("s3://"):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+        con.execute(f"COPY {table} TO '{path}' (FORMAT PARQUET)")
+        print(f"wrote {path}")
+    n_sim, n_sim_repos = con.execute("SELECT count(*), count(DISTINCT repo_id) FROM knn_sim").fetchone()
+    n_actors = con.execute("SELECT count(DISTINCT actor_id) FROM test_targets").fetchone()[0]
+    n_knn, n_knn_actors = con.execute("SELECT count(*), count(DISTINCT actor_id) FROM knn_recs").fetchone()
+    n_fill, filled = con.execute("SELECT count(*), avg(filled::INT) FROM knn_fill").fetchone()
+    print(f"similarities: {n_sim:,} rows over {n_sim_repos:,} repos (at most {args.neighbours} neighbours each)")
+    print(f"knn: {n_knn:,} recommendations for {n_knn_actors:,} of {n_actors:,} evaluable actors")
+    print(f"knn-fill: {n_fill:,} recommendations, filled share {filled:.4f}")
+    return 0
 
 
 if __name__ == "__main__":
