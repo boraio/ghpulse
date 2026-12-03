@@ -1,6 +1,7 @@
 # Milestone 2: the recommender (plan and pre-registration)
 
-Status as of 2026-12-01: **steps 0 (measurements) and 1 (Spark smoke test) done; no model built.** Milestone 1 is complete (`2c3d9e5`); the baselines in
+Status as of 2026-12-03: **steps 0–2 done (step 1 merged as `361c88e`, PR #7;
+step 2 on branch `scoring`, PR open); no model built yet.** Milestone 1 is complete (`2c3d9e5`); the baselines in
 `results/baseline_most_popular.md` are fixed and are not re-scored except by the
 same code on the same gold.
 
@@ -196,4 +197,69 @@ count was read back independently from DuckDB: `rows = 424020` at
   `tryLogNonFatalError`, the job uses no PVCs, and the exit code was 0. Left
   as is; the fix (an RBAC grant or a Spark setting) is not tested.
 - CI now lints and compiles `jobs/` as well (`compileall` needs no PySpark).
+
+## Step 2: the scoring path (done 2026-12-03, branch `scoring`)
+
+Plan agreed 2026-12-01. `metrics_sql` already starts from the targets table, so
+an actor with no recommendations scores zero and stays in the average (pure kNN
+leaves 42% of actors without any); a guard check pins this down, and a separate
+per-actor query is not needed. The model runner is a new script,
+`ingest/score_model.py`, so the baseline protocol in `evaluate.main()` stays
+untouched.
+
+New checks live in `tests/test_models.py` (standalone script, its own `check()`
+and `raises()` helpers, run by its own CI step "Model checks").
+
+Done (test-first, aider, all green unless noted):
+
+- Guard: an actor with targets but no recommendations scores 0 / 0 / False.
+- `paired_bootstrap(model, baseline, n=1000, seed=0)`: mean per-actor difference
+  and a 95% percentile interval (26th and 975th smallest of 1,000 resampled
+  means); resamples the paired differences; `ValueError` on unequal lengths.
+  Seven checks, red seen first (2 PASS, 6 FAIL against a stub). At full scale
+  (25,270 actors, 1,000 resamples, random inputs) it takes 2.6 s; the interval
+  half-width (about 0.005) matches 1.96 × 0.41 / √25,270, so pure Python is
+  enough.
+- `summarise(con, recs, train, targets, pop_all, k)`: Recall, NDCG, HitRate,
+  coverage and mean all-training popularity rank of any recommendations table,
+  the same arithmetic `evaluate.main()` does for the baselines; its check
+  reproduces the committed baseline fixture row 0.75 / 0.8066 / 1.0 / 0.75 /
+  2.25.
+- `recall_by_actor(con, recs, targets, k)`: per-actor Recall@k in `actor_id`
+  order (the bootstrap's input); an actor with no recommendations stays in, as 0.
+- `recs_violations(con, recs, train, k)`: four counts that must all be 0 before
+  a table is scored: positions outside 1…k, repeated (actor, repo) pairs,
+  repeated (actor, position) pairs (added to the agreed three, since it distorts
+  NDCG the same way), and repos already in the actor's training history. A bad
+  fixture table gives (1, 1, 1, 1), the baseline's gives (0, 0, 0, 0).
+- `ingest/score_model.py --recs <parquet> --name <name>`: loads gold and the
+  model's table (evaluable actors only, so others cannot inflate coverage),
+  refuses with exit code 3 and writes nothing on any violation, scores with
+  `summarise`, rebuilds both baselines with the step 7 code, runs the paired
+  bootstrap against each and writes `results/models/<name>.md`. Script-run
+  checks over fixture gold (`tests/model_runner_fixtures.py`): the baseline's
+  own table exits 0 with the baseline row and +0.0000 against both baselines; a
+  table with a seen repo exits 3 with no file.
+- Each piece was red against a stub before its implementation. Suite: 17 PASS in
+  `tests/test_models.py`, 168 in `tests/test_transform.py`, ruff clean over
+  `ingest/ tests/ jobs/`.
+
+**Live check on real gold (2026-12-03, code `8a2396a`):** the all-training
+baseline's own recommendations (252,700 rows, 10 for each of the 25,270
+evaluable actors), scored through `score_model.py`, reproduce the committed
+baseline row exactly (0.0081 / 0.0035 / 0.0093 / 0.0001 / 5.51) and give
++0.0000 [+0.0000, +0.0000] against the all-training baseline. Run time 6.6 s.
+
+**Finding: the two baselines are not distinguishable at this sample size.**
+All-training minus recent, per-actor Recall@10: −0.0011, 95% interval
+[−0.0023, +0.0002]. The interval includes 0, so step 7's reading that the
+recent variant is "the stronger baseline" (+12% Recall) is within noise. The
+pre-registered rule is unchanged (a model must beat both, beyond noise); in
+practice the bar is set by whichever interval is harder to clear, and both sit
+around a Recall of 0.008–0.009 with intervals about ±0.0012 wide.
+
+Working notes: aider edits run as one shell block with `--message-file`; the
+SEARCH/REPLACE leftover check is now `grep -c -E '<<<<<<< SEARCH|>>>>>>>
+REPLACE|^=======$'` (the looser pattern matched `CREATE OR REPLACE` in the
+runner).
 

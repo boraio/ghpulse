@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import random
 import sys
 
 import backfill
@@ -128,6 +129,43 @@ def recommend_sql(train: str = "interactions_train", targets: str = "test_target
         f"WHERE NOT EXISTS (SELECT 1 FROM {train} s WHERE s.actor_id = a.actor_id AND s.repo_id = p.repo_id)"
         f") QUALIFY pos <= {k}"
     )
+
+
+def paired_bootstrap(model: list[float], baseline: list[float], n: int = 1000, seed: int = 0) -> tuple[float, float, float]:
+    """Mean per-actor difference model - baseline, with a 95% percentile interval from n paired resamples."""
+    if len(model) != len(baseline):
+        raise ValueError(f"paired_bootstrap needs equal lengths, got {len(model)} and {len(baseline)}")
+    diffs = [m - b for m, b in zip(model, baseline, strict=True)]
+    rng = random.Random(seed)
+    means = sorted(sum(rng.choices(diffs, k=len(diffs))) / len(diffs) for _ in range(n))
+    # Percentile interval: with n = 1000 resamples, the 26th and 975th smallest means.
+    return sum(diffs) / len(diffs), means[int(0.025 * n)], means[int(0.975 * n) - 1]
+
+
+def summarise(con, recs: str = "recs", train: str = "interactions_train", targets: str = "test_targets", pop_all: str = "pop_all", k: int = K) -> tuple:
+    """Recall@k, NDCG@k and HitRate@k (means per actor), catalogue coverage, and mean all-training popularity rank of recs."""
+    recall, ndcg, hit = con.execute(
+        f"SELECT avg(recall), avg(ndcg), avg(hit::INT) FROM ({metrics_sql(recs, targets, k)})"
+    ).fetchone()
+    n_repos = con.execute(f"SELECT count(DISTINCT repo_id) FROM {train}").fetchone()[0]
+    coverage = con.execute(f"SELECT count(DISTINCT repo_id) FROM {recs}").fetchone()[0] / n_repos
+    # Ranked on the all-training popularity for every model, so mean ranks are comparable across models.
+    mean_rank = con.execute(f"SELECT avg(p.rank) FROM {recs} JOIN {pop_all} p USING (repo_id)").fetchone()[0]
+    return recall, ndcg, hit, coverage, mean_rank
+
+
+def recall_by_actor(con, recs: str = "recs", targets: str = "test_targets", k: int = K) -> list:
+    """Recall@k per evaluable actor, ordered by actor_id, so two models' lists pair up actor by actor."""
+    rows = con.execute(f"SELECT actor_id, recall FROM ({metrics_sql(recs, targets, k)}) ORDER BY actor_id").fetchall()
+    return [recall for _, recall in rows]
+
+def recs_violations(con, recs: str = "recs", train: str = "interactions_train", k: int = K) -> tuple:
+    """Integrity of a recommendations table, as counts that must all be 0 before it is scored: positions outside 1..k, (actor, repo) pairs repeated, (actor, position) pairs repeated, and repos already in the actor's training history."""
+    out_of_range = con.execute(f"SELECT count(*) FROM {recs} WHERE pos < 1 OR pos > {k}").fetchone()[0]
+    repeated_pairs = con.execute(f"SELECT count(*) FROM (SELECT actor_id, repo_id FROM {recs} GROUP BY ALL HAVING count(*) > 1)").fetchone()[0]
+    repeated_positions = con.execute(f"SELECT count(*) FROM (SELECT actor_id, pos FROM {recs} GROUP BY ALL HAVING count(*) > 1)").fetchone()[0]
+    seen = con.execute(f"SELECT count(*) FROM {recs} r WHERE EXISTS (SELECT 1 FROM {train} s WHERE s.actor_id = r.actor_id AND s.repo_id = r.repo_id)").fetchone()[0]
+    return out_of_range, repeated_pairs, repeated_positions, seen
 
 
 if __name__ == "__main__":

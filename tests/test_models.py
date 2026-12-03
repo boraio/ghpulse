@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Offline checks for milestone 2: scoring any model's recommendations, and the paired bootstrap.
+
+Run as a script, not with pytest. One-line checks inside main(), in the same style as the transform checks.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+
+def check(label: str, got, want) -> bool:
+    """Print one PASS or FAIL line and return whether got equals want."""
+    ok = got == want
+    print(f"  {'PASS' if ok else 'FAIL'}  {label}: {got!r}" + ("" if ok else f" (expected {want!r})"))
+    return ok
+
+
+def raises(exc_type, fn) -> bool:
+    """Whether calling fn raises exc_type; any other exception counts as no, so a broken check prints FAIL."""
+    try:
+        fn()
+    except exc_type:
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+    return False
+
+
+def main() -> int:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "ingest"))
+    import eval_fixtures
+    import eval_queries
+    import evaluate
+    import model_runner_fixtures
+
+    one_rec = "(SELECT 2::BIGINT AS actor_id, 2::BIGINT AS repo_id, 1 AS pos)"
+    results = [
+        check("an actor with targets but no recommendations scores zero and stays in", eval_fixtures.rows(f"SELECT actor_id, hits, round(recall, 4), round(ndcg, 4), hit FROM ({evaluate.metrics_sql(one_rec, 'targets', 2)})"), [(2, 1, 0.5, 0.6131, True), (4, 0, 0.0, 0.0, False)]),
+        check("bootstrap: identical inputs give (0, 0, 0)", evaluate.paired_bootstrap([0.5, 0.0, 1.0], [0.5, 0.0, 1.0]), (0.0, 0.0, 0.0)),
+        check("bootstrap: a constant +0.5 shift gives (0.5, 0.5, 0.5)", evaluate.paired_bootstrap([1.0, 0.5, 0.75], [0.5, 0.0, 0.25]), (0.5, 0.5, 0.5)),
+        check("bootstrap: mean difference on a varied input", evaluate.paired_bootstrap([1.0, 0.0, 1.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0, 1.0])[0], 0.4),
+        check("bootstrap: interval has width on a varied input", evaluate.paired_bootstrap([1.0, 0.0, 1.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0, 1.0], seed=3)[1] < evaluate.paired_bootstrap([1.0, 0.0, 1.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0, 1.0], seed=3)[2], True),
+        check("bootstrap: interval brackets the mean", evaluate.paired_bootstrap([1.0, 0.0, 1.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0, 1.0], seed=3)[1] <= 0.4 <= evaluate.paired_bootstrap([1.0, 0.0, 1.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0, 1.0], seed=3)[2], True),
+        check("bootstrap: same seed, same result", evaluate.paired_bootstrap([1.0, 0.0, 1.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0, 1.0], seed=3) == evaluate.paired_bootstrap([1.0, 0.0, 1.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0, 1.0], seed=3), True),
+        check("bootstrap: unequal lengths raise ValueError", raises(ValueError, lambda: evaluate.paired_bootstrap([1.0], [1.0, 0.0])), True),
+        check("summarise reproduces the all-training baseline row (k = 2)", [round(x, 4) for x in evaluate.summarise(eval_fixtures.eval_con(), eval_queries.recs(), "train", "targets", eval_queries.pop(), 2)], [0.75, 0.8066, 1.0, 0.75, 2.25]),
+        check("recall_by_actor on the baseline, in actor order", evaluate.recall_by_actor(eval_fixtures.eval_con(), eval_queries.recs(), "targets", 2), [0.5, 1.0]),
+        check("recall_by_actor keeps an actor with no recommendations, as 0", evaluate.recall_by_actor(eval_fixtures.eval_con(), one_rec, "targets", 2), [0.5, 0.0]),
+        check("recs_violations finds one of each defect in a bad table", evaluate.recs_violations(eval_fixtures.eval_con(), "(SELECT * FROM (VALUES (2, 3, 1), (2, 3, 2), (4, 5, 3), (4, 1, 1), (4, 4, 1), (3, 3, 1)) v(actor_id, repo_id, pos))", "train", 2), (1, 1, 1, 1)),
+        check("recs_violations finds nothing in the baseline's table", evaluate.recs_violations(eval_fixtures.eval_con(), eval_queries.recs(), "train", 2), (0, 0, 0, 0)),
+        check("score_model on the baseline's own table exits 0", model_runner_fixtures.run()[0], 0),
+        check("score_model row equals the baseline row", "| fixture | 0.7500 | 0.8066 | 1.0000 | 0.7500 | 2.25 |" in model_runner_fixtures.run()[1], True),
+        check("score_model: zero difference against both baselines", ("| most-popular (all training) | +0.0000 | [+0.0000, +0.0000] | no |" in model_runner_fixtures.run()[1], "| most-popular (last 7 training days) | +0.0000 | [+0.0000, +0.0000] | no |" in model_runner_fixtures.run()[1]), (True, True)),
+        check("score_model refuses a table with a seen repo: exit 3, no file", model_runner_fixtures.run("seen"), (3, "")),
+    ]
+    failed = results.count(False)
+    print(f"{len(results) - failed} PASS, {failed} FAIL")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
