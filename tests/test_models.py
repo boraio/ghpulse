@@ -47,6 +47,8 @@ def main() -> int:
         check("summarise reproduces the all-training baseline row (k = 2)", [round(x, 4) for x in evaluate.summarise(eval_fixtures.eval_con(), eval_queries.recs(), "train", "targets", eval_queries.pop(), 2)], [0.75, 0.8066, 1.0, 0.75, 2.25]),
         check("recall_by_actor on the baseline, in actor order", evaluate.recall_by_actor(eval_fixtures.eval_con(), eval_queries.recs(), "targets", 2), [0.5, 1.0]),
         check("recall_by_actor keeps an actor with no recommendations, as 0", evaluate.recall_by_actor(eval_fixtures.eval_con(), one_rec, "targets", 2), [0.5, 0.0]),
+        check("recs_violations finds one of each defect in a bad table", evaluate.recs_violations(eval_fixtures.eval_con(), "(SELECT * FROM (VALUES (2, 3, 1), (2, 3, 2), (4, 5, 3), (4, 1, 1), (4, 4, 1), (3, 3, 1)) v(actor_id, repo_id, pos))", "train", 2), (1, 1, 1, 1)),
+        check("recs_violations finds nothing in the baseline's table", evaluate.recs_violations(eval_fixtures.eval_con(), eval_queries.recs(), "train", 2), (0, 0, 0, 0)),
     ]
     failed = results.count(False)
     print(f"{len(results) - failed} PASS, {failed} FAIL")
