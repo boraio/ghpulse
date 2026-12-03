@@ -65,6 +65,7 @@ def main() -> int:
         check("knn fill: actor 4's empty second slot becomes repo 3, marked filled", eval_fixtures.rows(f"SELECT actor_id, repo_id, pos, filled FROM {knn_queries.filled()}"), [(2, 2, 2, False), (2, 3, 1, False), (4, 1, 1, False), (4, 3, 2, True)]),
         check("knn fill: filled share is 1 of 4 slots", eval_fixtures.rows(f"SELECT avg(filled::INT) FROM {knn_queries.filled()}"), [(0.25,)]),
         check("knn fill recommendations pass recs_violations", evaluate.recs_violations(eval_fixtures.eval_con(), knn_queries.filled(), "train", 2), (0, 0, 0, 0)),
+        check("knn script writes both tables (k = 2)", knn_runner_fixtures.run(), (0, [(2, 2, 2), (2, 3, 1), (4, 1, 1)], [(2, 2, 2, False), (2, 3, 1, False), (4, 1, 1, False), (4, 3, 2, True)])),
     ]
     failed = results.count(False)
     print(f"{len(results) - failed} PASS, {failed} FAIL")
