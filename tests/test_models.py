@@ -50,6 +50,10 @@ def main() -> int:
         check("recall_by_actor keeps an actor with no recommendations, as 0", evaluate.recall_by_actor(eval_fixtures.eval_con(), one_rec, "targets", 2), [0.5, 0.0]),
         check("recs_violations finds one of each defect in a bad table", evaluate.recs_violations(eval_fixtures.eval_con(), "(SELECT * FROM (VALUES (2, 3, 1), (2, 3, 2), (4, 5, 3), (4, 1, 1), (4, 4, 1), (3, 3, 1)) v(actor_id, repo_id, pos))", "train", 2), (1, 1, 1, 1)),
         check("recs_violations finds nothing in the baseline's table", evaluate.recs_violations(eval_fixtures.eval_con(), eval_queries.recs(), "train", 2), (0, 0, 0, 0)),
+        check("score_model on the baseline's own table exits 0", model_runner_fixtures.run()[0], 0),
+        check("score_model row equals the baseline row", "| fixture | 0.7500 | 0.8066 | 1.0000 | 0.7500 | 2.25 |" in model_runner_fixtures.run()[1], True),
+        check("score_model: zero difference against both baselines", ("| most-popular (all training) | +0.0000 | [+0.0000, +0.0000] | no |" in model_runner_fixtures.run()[1], "| most-popular (last 7 training days) | +0.0000 | [+0.0000, +0.0000] | no |" in model_runner_fixtures.run()[1]), (True, True)),
+        check("score_model refuses a table with a seen repo: exit 3, no file", model_runner_fixtures.run("seen"), (3, "")),
     ]
     failed = results.count(False)
     print(f"{len(results) - failed} PASS, {failed} FAIL")
