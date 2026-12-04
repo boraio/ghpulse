@@ -351,7 +351,9 @@ wrong in milestone 1 step 0.
 - `/diff` goes through `less` and hides its output; use
   `git --no-pager diff`.
 - **Merge with `gh pr merge <n> --squash --subject "<title> (#n)" --body-file
-  <file>`**, which sets the squash message exactly. Delete a branch only after
+  <file>`**, which sets the squash message exactly. Wait (`sleep 5`) before
+  `gh pr checks`: right after `gh pr create` the run is not registered yet and
+  it reports "no checks". Delete a branch only after
   `git pull` on `main` shows the merge: deleting the head branch of an open PR
   closes it unmerged (happened with PR #3; restored and reopened).
 - aider commits every edit, so the branch fills with small commits. Merge with

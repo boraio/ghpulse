@@ -1,7 +1,7 @@
 # Milestone 2: the recommender (plan and pre-registration)
 
-Status as of 2026-12-03: **steps 0–2 done (step 1 merged as `361c88e`, PR #7;
-step 2 on branch `scoring`, PR open); no model built yet.** Milestone 1 is complete (`2c3d9e5`); the baselines in
+Status as of 2026-12-04: **steps 0–2 merged (step 2 as PR #8); step 3 (item-kNN)
+built, scored once and audited on branch `knn`, PR open.** Milestone 1 is complete (`2c3d9e5`); the baselines in
 `results/baseline_most_popular.md` are fixed and are not re-scored except by the
 same code on the same gold.
 
@@ -62,6 +62,12 @@ each model runs once with settings declared below, before any score exists.
 `interactions_train`; cosine similarity between repos; an actor's score for a
 repo is the sum of its similarities to the repos in their history; top 10
 excluding seen. **Neighbours kept per repo: 50.**
+**Ties (agreed 2026-12-03, before any kNN score):** candidates with equal scores
+are ordered by all-training popularity rank, then `repo_id`. With a median
+history of one repo, ties are common; `repo_id` alone would quietly favour older
+repos. Popularity only orders exact ties, so pure kNN still recommends only its
+own candidates. Ties at the 50-neighbour cap are broken by `neighbour_id` (the
+cap rarely binds: 44% of repos have any neighbour at all).
 Engine: count the co-occurring repo pairs first. The automation rule caps
 history at 50 repos per actor, so the self-join may well fit DuckDB; if the pair
 count makes it a real shuffle, it runs in Spark. The measurement is recorded
@@ -263,3 +269,77 @@ SEARCH/REPLACE leftover check is now `grep -c -E '<<<<<<< SEARCH|>>>>>>>
 REPLACE|^=======$'` (the looser pattern matched `CREATE OR REPLACE` in the
 runner).
 
+## Step 3: item-kNN (built and scored 2026-12-03, audited 2026-12-04)
+
+Built test-first in `ingest/knn.py` (DuckDB): `similarity_sql`, `knn_recs_sql`
+(pure), `fill_sql` (popularity fill) and a runner; checks in
+`tests/test_models.py` with fixtures `tests/knn_queries.py` and
+`tests/knn_runner_fixtures.py`, each red against a stub first; 26 PASS, 168 in
+the transform suite, ruff clean. Settings as declared (50 neighbours, binary
+cosine, ties by popularity rank then `repo_id`, k = 10), code `4e990bb`.
+
+**Fit (1.6 s):** 546,696 directed similarity rows over 92,194 repos; pure kNN
+gives 108,263 recommendations to 14,718 of the 25,270 evaluable actors (the
+other 10,552 have no candidates, as step 0 measured); the filled variant has
+252,700 recommendations, **57.16% of slots filled** from most-popular.
+
+**The single scoring of the test week** (`results/models/knn.md` and
+`knn-fill.md`):
+
+| Model | Recall@10 | NDCG@10 | HitRate@10 | Coverage | Mean popularity rank |
+|---|---|---|---|---|---|
+| most-popular (all training) | 0.0081 | 0.0035 | 0.0093 | 0.0001 | 5.51 |
+| most-popular (last 7 days) | 0.0091 | 0.0048 | 0.0107 | 0.0001 | 52.68 |
+| **knn (pure, primary)** | **0.0447** | **0.0337** | **0.0525** | **0.1421** | **65,094** |
+| knn-fill (secondary) | 0.0477 | 0.0348 | 0.0558 | 0.1421 | 27,891 |
+
+Paired bootstrap, per-actor Recall@10, model minus baseline (95% interval):
+
+| Model | vs all training | vs last 7 days |
+|---|---|---|
+| knn | +0.0367 [+0.0342, +0.0395] | +0.0356 [+0.0329, +0.0383] |
+| knn-fill | +0.0396 [+0.0372, +0.0424] | +0.0386 [+0.0359, +0.0413] |
+
+**Reading (first pass):** pure kNN beats both baselines beyond noise (decision
+2), at about 5.5 times the primary baseline's Recall, while 42% of actors get
+no recommendation at all. It does so with the opposite popularity profile:
+coverage 14% of training repos against 0.01%, and a mean popularity rank of
+about 65,000 against 5.5, so it recommends the long tail, not the head.
+Internal consistency: the fill adds +0.0030 Recall, close to what most-popular
+alone would earn on the 10,552 actors kNN leaves empty (0.0081 × 10,552 /
+25,270 ≈ 0.0034), so the filled variant's gain is the baseline's, not kNN's.
+
+**Audit (2026-12-04, descriptive, no setting changed):**
+
+- **No leakage found.** In `ingest/knn.py` the test targets are read for actor
+  ids only (`SELECT actor_id FROM {targets}` and `SELECT DISTINCT actor_id ...`);
+  no query takes a repo from them. In gold, training ends at 2026-09-28
+  23:59:58 (cutoff 2026-09-29 00:00), no target pair exists in training, and
+  every kNN recommendation is a training repo.
+- **The gain comes from the same organisation.** Owner = the part of
+  `repo_name` before the slash; own repos were already excluded in gold, so a
+  match means an organisation (or another person's account) the actor already
+  works in.
+
+  | Measure | Value |
+  |---|---|
+  | kNN recommendations whose owner matches a repo in the actor's history | 13.6% of 108,263 |
+  | kNN hits with a matching owner | **88.2% of 1,440** |
+  | Reachable targets (in training) with a matching owner: the base rate | 20.8% of 15,969 |
+  | kNN Recall@10, all hits (cross-check of `score_model.py`) | 0.0447 |
+  | kNN Recall@10 counting only hits from other owners | **0.0059** |
+
+**Reading (2026-12-04):** item-kNN beats both baselines beyond noise, as
+pre-registered, and the claim stands. But almost all of its advantage is one
+mechanism: recommending other repos of organisations the actor already works
+in. On targets from other owners it does worse than plain popularity (0.0059
+against 0.0081 and 0.0091). The write-up states this beside the score.
+
+**Proposed, to confirm before ALS is scored:** every model's results carry the same
+breakdown (same-owner share of hits, and Recall@10 from other-owner hits only),
+so ALS is read the same way.
+
+**Later (post hoc, labelled as such):** a "popular repos of your organisations"
+heuristic as a reference point. It would be chosen after seeing kNN's result,
+so it cannot be a pre-registered baseline; it would show how much of kNN is
+that heuristic.
