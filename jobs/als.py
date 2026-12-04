@@ -31,7 +31,9 @@ def main(argv=None) -> int:
     train = spark.read.parquet(f"{args.gold_root}/interactions_train/data.parquet").select("actor_id", "repo_id", "weight")
     actors = spark.read.parquet(f"{args.gold_root}/test_targets/data.parquet").select("actor_id").distinct()
     als = ALS(userCol="actor_id", itemCol="repo_id", ratingCol="weight", implicitPrefs=True, rank=RANK, regParam=REG_PARAM, alpha=ALPHA, maxIter=MAX_ITER, seed=SEED)
+    t0 = time.monotonic()
     model = als.fit(train)
+    t_fit = time.monotonic() - t0
     # Enough candidates that k remain after dropping each actor's seen repos.
     longest = train.groupBy("actor_id").count().agg(sf.max("count")).first()[0]
     recs = model.recommendForUserSubset(actors, k + longest)
