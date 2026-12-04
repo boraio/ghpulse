@@ -19,6 +19,11 @@ SEED = 0
 K = 10
 
 
+def progress(msg: str) -> None:
+    """One timestamped line in the driver log, flushed at once, so a long run shows which phase it is in."""
+    print(f"ghpulse-als {time.strftime('%H:%M:%S', time.gmtime())} UTC {msg}", flush=True)
+
+
 def main(argv=None) -> int:
     """Fit ALS on gold's training pairs and write top-k recommendations for the evaluable actors."""
     p = argparse.ArgumentParser(description=main.__doc__)
