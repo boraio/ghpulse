@@ -23,7 +23,10 @@ def parse_model_file(text: str) -> dict:
 
 def parse_baseline_file(text: str) -> dict:
     """The most-popular results file: each baseline's five metrics, the reachability ceiling and the random floor."""
-    return {}
+    rows = [(m.group(1), tuple(float(x) for x in m.groups()[1:])) for m in map(METRICS_ROW.match, text.splitlines()) if m]
+    ceiling = float(re.search(r"reachability ceiling \(mean per actor\): ([0-9.e+-]+)", text).group(1))
+    floor = float(re.search(r"random floor \(expected Recall@[0-9]+, mean per actor\): ([0-9.e+-]+)", text).group(1))
+    return {"rows": rows, "ceiling": ceiling, "floor": floor}
 
 
 def same_owner_sql(recs: str, train: str = "interactions_train", targets: str = "test_targets", names: str = "interactions_train") -> str:
