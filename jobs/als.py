@@ -37,6 +37,7 @@ def main(argv=None) -> int:
     actors = spark.read.parquet(f"{args.gold_root}/test_targets/data.parquet").select("actor_id").distinct()
     progress(f"gold loaded: {train.count():,} training pairs, {actors.count():,} evaluable actors")
     als = ALS(userCol="actor_id", itemCol="repo_id", ratingCol="weight", implicitPrefs=True, rank=RANK, regParam=REG_PARAM, alpha=ALPHA, maxIter=MAX_ITER, seed=SEED)
+    progress(f"fit started: rank {RANK}, regParam {REG_PARAM}, alpha {ALPHA}, {MAX_ITER} iterations")
     t0 = time.monotonic()
     model = als.fit(train)
     t_fit = time.monotonic() - t0
