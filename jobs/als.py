@@ -44,7 +44,7 @@ def main(argv=None) -> int:
     path = f"{args.models_root}/als/recs"
     out.write.mode("overwrite").parquet(path)
     written = spark.read.parquet(path)
-    print(f"ghpulse-als wrote {written.count()} recommendations for {written.select('actor_id').distinct().count()} actors to {path}")
+    print(f"ghpulse-als wrote {written.count()} recommendations for {written.select('actor_id').distinct().count()} actors to {path}; fit {t_fit:.1f} s, fit to written {time.monotonic() - t0:.1f} s")
     spark.stop()
     return 0
 
