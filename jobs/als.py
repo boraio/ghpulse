@@ -35,6 +35,7 @@ def main(argv=None) -> int:
     spark = SparkSession.builder.appName("ghpulse-als").getOrCreate()
     train = spark.read.parquet(f"{args.gold_root}/interactions_train/data.parquet").select("actor_id", "repo_id", "weight")
     actors = spark.read.parquet(f"{args.gold_root}/test_targets/data.parquet").select("actor_id").distinct()
+    progress(f"gold loaded: {train.count():,} training pairs, {actors.count():,} evaluable actors")
     als = ALS(userCol="actor_id", itemCol="repo_id", ratingCol="weight", implicitPrefs=True, rank=RANK, regParam=REG_PARAM, alpha=ALPHA, maxIter=MAX_ITER, seed=SEED)
     t0 = time.monotonic()
     model = als.fit(train)
