@@ -31,7 +31,21 @@ def parse_baseline_file(text: str) -> dict:
 
 def same_owner_sql(recs: str, train: str = "interactions_train", targets: str = "test_targets", names: str = "interactions_train") -> str:
     """One row: recommendations and hits, the share of each from an owner already in the actor's history, and Recall@k from all hits and from other-owner hits only."""
-    return "SELECT 0 AS recs, 0.0 AS same_owner_share_of_recs, 0 AS hits, 0.0 AS same_owner_share_of_hits, 0.0 AS recall_all_hits, 0.0 AS recall_other_owner_hits WHERE false"
+    # Owner = the part of repo_name before the slash; own repos were already excluded in gold, so a match is an organisation.
+    return (
+        f"WITH own AS (SELECT repo_id, lower(split_part(any_value(repo_name), '/', 1)) AS o FROM {names} GROUP BY repo_id), "
+        f"ho AS (SELECT DISTINCT t.actor_id, own.o FROM {train} t JOIN own USING (repo_id)), "
+        "r AS (SELECT m.actor_id, m.repo_id, "
+        f"EXISTS (SELECT 1 FROM {targets} g WHERE g.actor_id = m.actor_id AND g.repo_id = m.repo_id) AS hit, "
+        "EXISTS (SELECT 1 FROM ho WHERE ho.actor_id = m.actor_id AND ho.o = own.o) AS same_owner "
+        f"FROM {recs} m JOIN own USING (repo_id)), "
+        f"n AS (SELECT actor_id, count(*) AS nt FROM {targets} GROUP BY actor_id), "
+        "h AS (SELECT actor_id, count(*) AS all_hits, count(*) FILTER (WHERE NOT same_owner) AS other FROM r WHERE hit GROUP BY actor_id) "
+        "SELECT (SELECT count(*) FROM r) AS recs, (SELECT avg(same_owner::INT) FROM r) AS same_owner_share_of_recs, "
+        "(SELECT count(*) FROM r WHERE hit) AS hits, (SELECT avg(same_owner::INT) FROM r WHERE hit) AS same_owner_share_of_hits, "
+        "sum(coalesce(h.all_hits, 0) / n.nt) / count(*) AS recall_all_hits, sum(coalesce(h.other, 0) / n.nt) / count(*) AS recall_other_owner_hits "
+        "FROM n LEFT JOIN h USING (actor_id)"
+    )
 
 
 def main(argv=None) -> int:
