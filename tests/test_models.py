@@ -33,6 +33,7 @@ def main() -> int:
     import compare
     import eval_fixtures
     import eval_queries
+    import eval_runner_fixtures
     import evaluate
     import knn
     import knn_queries
