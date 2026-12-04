@@ -1,7 +1,8 @@
 # Milestone 2: the recommender (plan and pre-registration)
 
-Status as of 2026-12-04: **steps 0–2 merged (step 2 as PR #8); step 3 (item-kNN)
-built, scored once and audited on branch `knn`, PR open.** Milestone 1 is complete (`2c3d9e5`); the baselines in
+Status as of 2026-12-04: **steps 0–3 merged (step 3, item-kNN, as `8928167`, PR #9);
+step 4 (ALS on Spark) built, run on the cluster and scored once on branch `als`, PR
+open; step 5 (the comparison table) next.** Milestone 1 is complete (`2c3d9e5`); the baselines in
 `results/baseline_most_popular.md` are fixed and are not re-scored except by the
 same code on the same gold.
 
@@ -335,11 +336,86 @@ mechanism: recommending other repos of organisations the actor already works
 in. On targets from other owners it does worse than plain popularity (0.0059
 against 0.0081 and 0.0091). The write-up states this beside the score.
 
-**Proposed, to confirm before ALS is scored:** every model's results carry the same
+**Agreed 2026-12-04, before ALS is scored:** every model's results carry the same
 breakdown (same-owner share of hits, and Recall@10 from other-owner hits only),
 so ALS is read the same way.
 
-**Later (post hoc, labelled as such):** a "popular repos of your organisations"
+**Later (agreed 2026-12-04: after ALS, labelled post hoc):** a "popular repos of your organisations"
 heuristic as a reference point. It would be chosen after seeing kNN's result,
 so it cannot be a pre-registered baseline; it would show how much of kNN is
 that heuristic.
+
+## Step 4: ALS on Spark (plan agreed, built and scored 2026-12-04)
+
+- `jobs/als.py`, submitted to the cluster under the `ghpulse` service account.
+  Train on `interactions_train` with `actor_id` as user, `repo_id` as item and
+  the summed pair `weight` as the implicit rating (MLlib confidence
+  1 + alpha * weight); rank 32, regParam 0.1, alpha 10, 15 iterations, seed 0.
+- Recommend for the 25,270 evaluable actors only: the top 60 repos each (10 plus
+  the longest possible history, 50), drop repos the actor has seen, keep the top
+  10 by score then `repo_id`. Write `s3a://ghpulse/models/als/recs/`; score once
+  with `score_model.py`, which refuses any integrity violation.
+- Testing (agreed): CI has no Spark, so before the cluster run the job runs in
+  local mode on the host over fixture gold and its output shape is checked;
+  `recs_violations` gates the real output at scoring time.
+- Reported with the scores: the same-owner breakdown (agreed above).
+
+### Step 4 as built (2026-12-04)
+
+- `jobs/als.py` with the declared settings as constants; `jobs/spark_local.sh`
+  runs a job in local mode with the snap's Spark 3.5.8 and Java 17 (the
+  `spark-client` wrapper itself refuses a local master: it read `local[2]` as an
+  account name). Local check `tests/check_als_local.py` over fixture gold: 4
+  PASS (exit 0, exactly k recommendations per evaluable actor, positions 1..k,
+  no integrity violations), about 20 s. Not run in CI (no Spark there).
+- Local harness on Python 3.12 needed `numpy<2` (pyspark.ml) and `setuptools`
+  (Spark 3.5 imports `distutils`, removed in 3.12); both in
+  `requirements-dev.txt`. The cluster image runs Python 3.10.12, so the local
+  run checks logic and output shape, not Python-version behaviour.
+- **The Charmed Spark image has no NumPy**, so the first cluster run failed at
+  `import pyspark.ml`. Stop-gap: `jobs/build_pydeps.sh` builds
+  `build/pydeps.tar.gz` (NumPy 1.26.4's Python 3.10 wheel, unpacked), shipped
+  with `--archives build/pydeps.tar.gz#pydeps --conf
+  spark.kubernetes.driverEnv.PYTHONPATH=./pydeps`; a probe job confirmed Python
+  3.10.12, `/opt/spark/pydeps` on the path (Spark adds to the image's own
+  `PYTHONPATH`) and NumPy importing. `build/` is git-ignored: the snap has its
+  own private `/tmp`, so files must live under the home directory.
+  **Platform dependency (cluster project):** a container registry the cluster
+  can pull from, so the clean route works: an image derived from Charmed
+  Spark's with NumPy, set as `spark.kubernetes.container.image` on the account.
+- **Cluster run:** 2 executors × 2 cores × 4 GB, driver 2 GB (requested, not
+  tuned). Ran twice (the second overwrote the first's output before any score
+  was read; the scored table is the second run's). Each run: 252,700
+  recommendations for 25,270 actors; fit 73.4 s and 64.3 s; fit to written
+  543.2 s and 531.1 s; submit to finish 9 min 33 s and 9 min 21 s. Training is
+  fast; `recommendForUserSubset` (every one of 207,490 repos scored for each
+  actor) takes about 7.8 minutes and is the first thing to speed up later.
+
+### ALS results: the single scoring (code `8c061e2`, `results/models/als.md`)
+
+| Model | Recall@10 | NDCG@10 | HitRate@10 | Coverage | Mean popularity rank |
+|---|---|---|---|---|---|
+| most-popular (all training) | 0.0081 | 0.0035 | 0.0093 | 0.0001 | 5.51 |
+| most-popular (last 7 days) | 0.0091 | 0.0048 | 0.0107 | 0.0001 | 52.68 |
+| knn (pure) | 0.0447 | 0.0337 | 0.0525 | 0.1421 | 65,094 |
+| **als** | **0.0173** | **0.0108** | **0.0203** | **0.0114** | **1,903** |
+
+Paired bootstrap, ALS minus baseline, per-actor Recall@10: +0.0093 [+0.0076,
++0.0109] against all training and +0.0082 [+0.0065, +0.0100] against the last 7
+days, so **ALS beats both baselines beyond noise** (decision 2).
+
+Same-owner breakdown (agreed before scoring): 0.98% of ALS's 252,700
+recommendations share an owner with the actor's history, but **58.1% of its 525
+hits** do; Recall@10 from other-owner hits only is **0.0074** (kNN: 0.0059).
+
+**Reading (2026-12-04, first pass):** ALS beats both baselines, at about twice
+the primary's Recall, but reaches less than half of item-kNN's. Its profile sits
+between the two: coverage 1.1% and a mean popularity rank near 1,900. Like kNN,
+much of its gain comes from the actor's own organisations, though less of it
+(58% of hits against 88%), and from other owners it does slightly better than
+kNN and about as well as popularity. With a median history of one repo, a
+factorisation has little to work with per actor, and the settings are untuned
+starting values, so this is a lower bound for ALS on this data, not a verdict
+on the method. No kNN-versus-ALS significance test was pre-registered; the
+comparison between models is descriptive.
+

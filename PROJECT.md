@@ -76,6 +76,11 @@ reason is written down. Plan as of 2026-11-30:
   publishes each new hour; the bronze writer, the live gates and dashboard
   counters consume it. GH Archive is hourly, so Kafka buys fan-out and replay,
   not lower latency.
+- **Container registry (cluster project; needed):** Spark jobs that need extra
+  Python packages (ALS needs NumPy, which the Charmed Spark image lacks) should
+  run on an image derived from Charmed Spark's, pulled from a registry the
+  cluster can reach. Until one exists, `jobs/build_pydeps.sh` ships NumPy with
+  the job (`milestone_02.md`, step 4).
 - **Not on the cluster today:** backfill, silver, gold and evaluation run as
   Python processes on the host (DuckDB was the right engine for each, see
   above); CI runs on GitHub-hosted runners since the repo went public.
