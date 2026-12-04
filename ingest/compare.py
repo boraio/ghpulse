@@ -17,6 +17,13 @@ METRICS_ROW = re.compile(r"^\| ([^|]+?) \| ([-+0-9.e]+) \| ([-+0-9.e]+) \| ([-+0
 # A bootstrap row: the baseline, the mean difference, [low, high], and whether the model beats that baseline.
 BOOTSTRAP_ROW = re.compile(r"^\| ([^|]+?) \| ([-+0-9.]+) \| \[([-+0-9.]+), ([-+0-9.]+)\] \| (yes|no) \|$")
 
+# The models compared by default, each with the recommendation table it was scored on.
+MODELS = (
+    "knn=s3://ghpulse/models/knn/recs/data.parquet",
+    "knn-fill=s3://ghpulse/models/knn-fill/recs/data.parquet",
+    "als=s3://ghpulse/models/als/recs/*.parquet",
+)
+
 
 def parse_model_file(text: str) -> dict:
     """A per-model results file as the scoring script writes it: name, the five metrics, actors with recommendations, bootstrap rows."""
