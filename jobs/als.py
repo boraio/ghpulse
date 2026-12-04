@@ -20,7 +20,30 @@ K = 10
 
 def main(argv=None) -> int:
     """Fit ALS on gold's training pairs and write top-k recommendations for the evaluable actors."""
-    return 1
+    p = argparse.ArgumentParser(description=main.__doc__)
+    p.add_argument("--gold-root", default="s3a://ghpulse/gold")
+    p.add_argument("--models-root", default="s3a://ghpulse/models")
+    p.add_argument("--k", type=int, default=K)
+    args = p.parse_args(argv)
+    k = args.k
+    spark = SparkSession.builder.appName("ghpulse-als").getOrCreate()
+    train = spark.read.parquet(f"{args.gold_root}/interactions_train/data.parquet").select("actor_id", "repo_id", "weight")
+    actors = spark.read.parquet(f"{args.gold_root}/test_targets/data.parquet").select("actor_id").distinct()
+    als = ALS(userCol="actor_id", itemCol="repo_id", ratingCol="weight", implicitPrefs=True, rank=RANK, regParam=REG_PARAM, alpha=ALPHA, maxIter=MAX_ITER, seed=SEED)
+    model = als.fit(train)
+    # Enough candidates that k remain after dropping each actor's seen repos.
+    longest = train.groupBy("actor_id").count().agg(sf.max("count")).first()[0]
+    recs = model.recommendForUserSubset(actors, k + longest)
+    scored = recs.select("actor_id", sf.explode("recommendations").alias("r")).select("actor_id", sf.col("r.repo_id").alias("repo_id"), sf.col("r.rating").alias("score"))
+    unseen = scored.join(train.select("actor_id", "repo_id"), ["actor_id", "repo_id"], "left_anti")
+    ranked = unseen.withColumn("pos", sf.row_number().over(Window.partitionBy("actor_id").orderBy(sf.desc("score"), "repo_id")))
+    out = ranked.where(sf.col("pos") <= k).select("actor_id", "repo_id", "pos")
+    path = f"{args.models_root}/als/recs"
+    out.write.mode("overwrite").parquet(path)
+    written = spark.read.parquet(path)
+    print(f"ghpulse-als wrote {written.count()} recommendations for {written.select('actor_id').distinct().count()} actors to {path}")
+    spark.stop()
+    return 0
 
 
 if __name__ == "__main__":
