@@ -1,8 +1,8 @@
 # Milestone 2: the recommender (plan and pre-registration)
 
-Status as of 2026-12-04: **steps 0–3 merged (step 3, item-kNN, as `8928167`, PR #9);
-step 4 (ALS on Spark) built, run on the cluster and scored once on branch `als`, PR
-open; step 5 (the comparison table) next.** Milestone 1 is complete (`2c3d9e5`); the baselines in
+Status as of 2026-12-04: **steps 0–4 merged (step 4, ALS on Spark, as `63e94fa`,
+PR #10); progress lines in the Spark job on branch `progress`, PR open; next:
+step 5 (the comparison table).** Milestone 1 is complete (`2c3d9e5`); the baselines in
 `results/baseline_most_popular.md` are fixed and are not re-scored except by the
 same code on the same gold.
 
@@ -418,4 +418,22 @@ factorisation has little to work with per actor, and the settings are untuned
 starting values, so this is a lower bound for ALS on this data, not a verdict
 on the method. No kNN-versus-ALS significance test was pre-registered; the
 comparison between models is descriptive.
+
+### Next (agreed 2026-12-04)
+
+- **Progress lines in the Spark job (done 2026-12-04, branch `progress`)** (asked
+  for after the 9.5-minute run gave no sign of life until the end): print a timestamped line at each phase
+  (gold loaded with row counts, fit started and finished, recommending,
+  written), so the driver log shows where a run is. Per-stage detail is what
+  the cluster's Spark History Server is for (event logs to `s3a://sila/spark-events`,
+  not yet enabled for the `ghpulse` account; see the timing note in step 4).
+  As built: `progress()` in `jobs/als.py` prints `ghpulse-als HH:MM:SS UTC
+  <message>` with `flush=True` at gold loaded (row counts), fit started (the
+  settings), fit finished (seconds) and recommending-and-writing. Seen in a
+  local run over fixture gold (four lines, then the final count line); local
+  check still 4 PASS. Not rerun on the cluster: that would overwrite the scored
+  `models/als/recs/`; a future cluster run uses another `--models-root`.
+- Then step 5: `results/models.md`, the comparison table (all rows, intervals,
+  same-owner breakdown, ceiling, caveats); then the post-hoc organisation
+  heuristic; then the decision on an optional neural model on GPU 1.
 
