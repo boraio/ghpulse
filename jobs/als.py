@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 
 import pyspark.sql.functions as sf
 from pyspark.ml.recommendation import ALS
