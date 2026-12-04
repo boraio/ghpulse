@@ -64,7 +64,76 @@ def same_owner_sql(recs: str, train: str = "interactions_train", targets: str = 
 
 def main(argv=None) -> int:
     """Assemble the comparison table from the baseline and per-model results files, adding each table's same-owner breakdown from gold."""
-    return 1
+    p = argparse.ArgumentParser(description=main.__doc__)
+    p.add_argument("--results-dir", default="results")
+    p.add_argument("--gold-root", default="s3://ghpulse/gold")
+    p.add_argument("--model", action="append", help="name=parquet path or glob of its recommendations; repeatable")
+    p.add_argument("--out", default="results/models.md")
+    p.add_argument("--k", type=int, default=evaluate.K)
+    args = p.parse_args(argv)
+    k = args.k
+    models = dict(m.split("=", 1) for m in (args.model or MODELS))
+    con = duckdb.connect()
+    con.execute("SET enable_progress_bar=false")
+    if args.gold_root.startswith("s3://") or any(path.startswith("s3://") for path in models.values()):
+        fetch.s3_config(con)
+    for t in ("interactions_train", "test_targets"):
+        con.execute(f"CREATE TABLE {t} AS SELECT * FROM read_parquet('{args.gold_root}/{t}/data.parquet')")
+    base = parse_baseline_file(pathlib.Path(args.results_dir, "baseline_most_popular.md").read_text())
+    entries, notes = [], []
+    for i, ((label, metrics), since) in enumerate(zip(base["rows"], (None, evaluate.RECENT_SINCE), strict=True)):
+        con.execute(f"CREATE TABLE pop_{i} AS {evaluate.popularity_sql('interactions_train', since)}")
+        con.execute(f"CREATE TABLE recs_{i} AS {evaluate.recommend_sql('interactions_train', 'test_targets', f'pop_{i}', k)}")
+        entries.append((label, metrics, ["", ""], f"recs_{i}"))
+    for name, path in models.items():
+        parsed = parse_model_file(pathlib.Path(args.results_dir, "models", f"{name}.md").read_text())
+        src = f"read_parquet('{path}')"
+        rel = f"recs_{len(entries)}"
+        con.execute(f"CREATE TABLE {rel} AS SELECT actor_id::BIGINT AS actor_id, repo_id::BIGINT AS repo_id, pos FROM {src} WHERE actor_id IN (SELECT actor_id FROM test_targets)")
+        if "filled" in [c[0] for c in con.execute(f"DESCRIBE SELECT * FROM {src}").fetchall()]:
+            notes.append(f"- {name}: {con.execute(f'SELECT avg(filled::INT) FROM {src}').fetchone()[0]:.4f} of its slots are filled from most-popular")
+        cells = [f"{mean:+.4f} [{lo:+.4f}, {hi:+.4f}] {'yes' if beats else 'no'}" for _, mean, lo, hi, beats in parsed["bootstrap"]]
+        entries.append((name, parsed["metrics"], cells, rel))
+    rows, owners = [], []
+    for label, m, cells, rel in entries:
+        n_with = con.execute(f"SELECT count(DISTINCT actor_id) FROM {rel}").fetchone()[0]
+        rows.append(f"| {label} | {m[0]:.4f} | {m[1]:.4f} | {m[2]:.4f} | {m[3]:.4f} | {m[4]:.2f} | {n_with:,} | {cells[0]} | {cells[1]} |")
+        n, share_recs, hits, share_hits, rec_all, rec_other = con.execute(same_owner_sql(rel, "interactions_train", "test_targets", "interactions_train")).fetchone()
+        # Recall recomputed from the stored recommendations must match the committed results file.
+        if round(rec_all, 4) != round(m[0], 4):
+            print(f"{label}: Recall {rec_all:.4f} from the stored recommendations, {m[0]:.4f} in the results file", file=sys.stderr)
+            return 3
+        owners.append(f"| {label} | {n:,} | {share_recs:.4f} | {hits:,} | {share_hits:.4f} | {rec_all:.4f} | {rec_other:.4f} |")
+    mean, lo, hi = evaluate.paired_bootstrap(evaluate.recall_by_actor(con, "recs_0", "test_targets", k), evaluate.recall_by_actor(con, "recs_1", "test_targets", k))
+    lines = [
+        f"# Model comparison (k = {k})",
+        "",
+        f"Protocol: milestone_02.md (pre-registered). Code version: {backfill.code_version()}.",
+        "Metrics and bootstrap intervals are read from the committed results files; the same-owner breakdown is computed from gold and the stored recommendations.",
+        "",
+        f"| Model | Recall@{k} | NDCG@{k} | HitRate@{k} | Catalogue coverage | Mean popularity rank | Actors with recommendations | vs most-popular (all training) | vs most-popular (last 7 training days) |",
+        "|---|---|---|---|---|---|---|---|---|",
+        *rows,
+        "",
+        "Bootstrap cells: mean per-actor Recall difference, model minus baseline, [95% interval], and whether the interval lies above 0.",
+        "",
+        "Same-owner breakdown (an owner, in practice an organisation, already in the actor's training history):",
+        "",
+        f"| Model | Recommendations | Same-owner share of recommendations | Hits | Same-owner share of hits | Recall@{k}, all hits | Recall@{k}, other-owner hits only |",
+        "|---|---|---|---|---|---|---|",
+        *owners,
+        "",
+        f"- reachability ceiling (mean per actor): {base['ceiling']:.4f}; random floor (expected Recall@{k}): {base['floor']:.3e}",
+        f"- the two baselines, all training minus last 7 training days: {mean:+.4f} [{lo:+.4f}, {hi:+.4f}]; an interval containing 0 means they are not distinguishable",
+        *notes,
+        "- caveats: GH Archive holds about 2% of PR activity, so targets are a sample; 135 of 552 training hours masked as unstable; the test week runs at about 2.3x the Sep 22-28 capture rate.",
+        "- settings were declared before any score and not tuned; each model scored the test week once; no model-versus-model test was pre-registered, so differences between models are descriptive.",
+    ]
+    text = "\n".join(lines) + "\n"
+    pathlib.Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+    pathlib.Path(args.out).write_text(text)
+    print(text)
+    return 0
 
 
 if __name__ == "__main__":
