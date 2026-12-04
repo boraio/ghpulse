@@ -33,6 +33,9 @@ def main() -> int:
     import eval_fixtures
     import eval_queries
     import evaluate
+    import knn
+    import knn_queries
+    import knn_runner_fixtures
     import model_runner_fixtures
 
     one_rec = "(SELECT 2::BIGINT AS actor_id, 2::BIGINT AS repo_id, 1 AS pos)"
@@ -54,6 +57,15 @@ def main() -> int:
         check("score_model row equals the baseline row", "| fixture | 0.7500 | 0.8066 | 1.0000 | 0.7500 | 2.25 |" in model_runner_fixtures.run()[1], True),
         check("score_model: zero difference against both baselines", ("| most-popular (all training) | +0.0000 | [+0.0000, +0.0000] | no |" in model_runner_fixtures.run()[1], "| most-popular (last 7 training days) | +0.0000 | [+0.0000, +0.0000] | no |" in model_runner_fixtures.run()[1]), (True, True)),
         check("score_model refuses a table with a seen repo: exit 3, no file", model_runner_fixtures.run("seen"), (3, "")),
+        check("knn similarity on the fixture: cosine of co-occurring repos, both directions", eval_fixtures.rows(f"SELECT repo_id, neighbour_id, round(sim, 4) FROM ({knn.similarity_sql('train', 50)})"), [(1, 2, 0.4082), (1, 3, 0.5774), (2, 1, 0.4082), (3, 1, 0.5774)]),
+        check("knn keeps only the top neighbour per repo with neighbours=1", eval_fixtures.rows(f"SELECT repo_id, neighbour_id FROM ({knn.similarity_sql('train', 1)})"), [(1, 3), (2, 1), (3, 1)]),
+        check("knn pure recommendations: actor 2 gets [3, 2], actor 4 only [1]", eval_fixtures.rows(f"SELECT actor_id, repo_id, pos FROM {knn_queries.recs()}"), [(2, 2, 2), (2, 3, 1), (4, 1, 1)]),
+        check("knn pure scored: actor 2 hit at position 2, actor 4 hit at position 1", eval_fixtures.rows(f"SELECT actor_id, recall, round(ndcg, 4) FROM ({evaluate.metrics_sql(knn_queries.recs(), 'targets', 2)})"), [(2, 0.5, 0.3869), (4, 1.0, 1.0)]),
+        check("knn pure recommendations pass recs_violations", evaluate.recs_violations(eval_fixtures.eval_con(), knn_queries.recs(), "train", 2), (0, 0, 0, 0)),
+        check("knn fill: actor 4's empty second slot becomes repo 3, marked filled", eval_fixtures.rows(f"SELECT actor_id, repo_id, pos, filled FROM {knn_queries.filled()}"), [(2, 2, 2, False), (2, 3, 1, False), (4, 1, 1, False), (4, 3, 2, True)]),
+        check("knn fill: filled share is 1 of 4 slots", eval_fixtures.rows(f"SELECT avg(filled::INT) FROM {knn_queries.filled()}"), [(0.25,)]),
+        check("knn fill recommendations pass recs_violations", evaluate.recs_violations(eval_fixtures.eval_con(), knn_queries.filled(), "train", 2), (0, 0, 0, 0)),
+        check("knn script writes both tables (k = 2)", knn_runner_fixtures.run(), (0, [(2, 2, 2), (2, 3, 1), (4, 1, 1)], [(2, 2, 2, False), (2, 3, 1, False), (4, 1, 1, False), (4, 3, 2, True)])),
     ]
     failed = results.count(False)
     print(f"{len(results) - failed} PASS, {failed} FAIL")
