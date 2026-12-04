@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
+import re
 import sys
+
+# A results-table row: a name, then five numbers (Recall, NDCG, HitRate, catalogue coverage, mean popularity rank).
+METRICS_ROW = re.compile(r"^\| ([^|]+?) \| ([-+0-9.e]+) \| ([-+0-9.e]+) \| ([-+0-9.e]+) \| ([-+0-9.e]+) \| ([-+0-9.e]+) \|$")
+# A bootstrap row: the baseline, the mean difference, [low, high], and whether the model beats that baseline.
+BOOTSTRAP_ROW = re.compile(r"^\| ([^|]+?) \| ([-+0-9.]+) \| \[([-+0-9.]+), ([-+0-9.]+)\] \| (yes|no) \|$")
 
 
 def parse_model_file(text: str) -> dict:
