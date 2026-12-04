@@ -41,6 +41,7 @@ def main(argv=None) -> int:
     t0 = time.monotonic()
     model = als.fit(train)
     t_fit = time.monotonic() - t0
+    progress(f"fit finished in {t_fit:.1f} s")
     # Enough candidates that k remain after dropping each actor's seen repos.
     longest = train.groupBy("actor_id").count().agg(sf.max("count")).first()[0]
     recs = model.recommendForUserSubset(actors, k + longest)
