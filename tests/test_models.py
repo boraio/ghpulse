@@ -72,6 +72,9 @@ def main() -> int:
         check("compare parses a model results file", compare.parse_model_file(model_runner_fixtures.run()[1]), {"name": "fixture", "metrics": (0.75, 0.8066, 1.0, 0.75, 2.25), "actors_with_recs": 2, "bootstrap": [("most-popular (all training)", 0.0, 0.0, 0.0, False), ("most-popular (last 7 training days)", 0.0, 0.0, 0.0, False)]}),
         check("compare parses the baseline results file", compare.parse_baseline_file(eval_runner_fixtures.run()[1]), {"rows": [("most-popular (all training)", (0.75, 0.8066, 1.0, 0.75, 2.25)), ("most-popular (last 7 training days)", (0.75, 0.8066, 1.0, 0.75, 2.25))], "ceiling": 0.75, "floor": 0.5}),
         check("same-owner breakdown of the baseline (k = 2)", eval_fixtures.rows(f"SELECT recs, round(same_owner_share_of_recs, 4), hits, round(same_owner_share_of_hits, 4), round(recall_all_hits, 4), round(recall_other_owner_hits, 4) FROM ({compare.same_owner_sql(eval_queries.recs(), 'train', 'targets', '(SELECT * FROM (VALUES (1, ' + chr(39) + 'a/x' + chr(39) + '), (2, ' + chr(39) + 'a/y' + chr(39) + '), (3, ' + chr(39) + 'b/z' + chr(39) + '), (4, ' + chr(39) + 'c/w' + chr(39) + ')) v(repo_id, repo_name))')})"), [(4, 0.5, 2, 1.0, 0.75, 0.0)]),
+        check("compare script exits 0 (k = 2)", compare_runner_fixtures.run()[0], 0),
+        check("compare: the model row with its bootstrap cells", "| fixture | 0.7500 | 0.8066 | 1.0000 | 0.7500 | 2.25 | 2 | +0.0000 [+0.0000, +0.0000] no | +0.0000 [+0.0000, +0.0000] no |" in compare_runner_fixtures.run()[1], True),
+        check("compare: the model's same-owner row", "| fixture | 4 | 0.5000 | 2 | 1.0000 | 0.7500 | 0.0000 |" in compare_runner_fixtures.run()[1], True),
     ]
     failed = results.count(False)
     print(f"{len(results) - failed} PASS, {failed} FAIL")
