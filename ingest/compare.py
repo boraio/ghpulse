@@ -13,7 +13,12 @@ BOOTSTRAP_ROW = re.compile(r"^\| ([^|]+?) \| ([-+0-9.]+) \| \[([-+0-9.]+), ([-+0
 
 def parse_model_file(text: str) -> dict:
     """A per-model results file as the scoring script writes it: name, the five metrics, actors with recommendations, bootstrap rows."""
-    return {}
+    lines = text.splitlines()
+    name = lines[0].removeprefix("# ").split(" (k = ")[0]
+    metrics = next(tuple(float(x) for x in m.groups()[1:]) for m in map(METRICS_ROW.match, lines) if m and m.group(1) == name)
+    with_recs = int(re.search(r"evaluable actors, ([0-9,]+) with at least one recommendation", text).group(1).replace(",", ""))
+    boot = [(m.group(1), float(m.group(2)), float(m.group(3)), float(m.group(4)), m.group(5) == "yes") for m in map(BOOTSTRAP_ROW.match, lines) if m]
+    return {"name": name, "metrics": metrics, "actors_with_recs": with_recs, "bootstrap": boot}
 
 
 def parse_baseline_file(text: str) -> dict:
