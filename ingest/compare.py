@@ -2,8 +2,15 @@
 
 from __future__ import annotations
 
+import argparse
+import pathlib
 import re
 import sys
+
+import backfill
+import duckdb
+import evaluate
+import fetch
 
 # A results-table row: a name, then five numbers (Recall, NDCG, HitRate, catalogue coverage, mean popularity rank).
 METRICS_ROW = re.compile(r"^\| ([^|]+?) \| ([-+0-9.e]+) \| ([-+0-9.e]+) \| ([-+0-9.e]+) \| ([-+0-9.e]+) \| ([-+0-9.e]+) \|$")
