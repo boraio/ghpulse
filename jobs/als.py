@@ -50,6 +50,7 @@ def main(argv=None) -> int:
     ranked = unseen.withColumn("pos", sf.row_number().over(Window.partitionBy("actor_id").orderBy(sf.desc("score"), "repo_id")))
     out = ranked.where(sf.col("pos") <= k).select("actor_id", "repo_id", "pos")
     path = f"{args.models_root}/als/recs"
+    progress(f"recommending {k} per actor from the top {k + longest} and writing to {path}")
     out.write.mode("overwrite").parquet(path)
     written = spark.read.parquet(path)
     print(f"ghpulse-als wrote {written.count()} recommendations for {written.select('actor_id').distinct().count()} actors to {path}; fit {t_fit:.1f} s, fit to written {time.monotonic() - t0:.1f} s")
