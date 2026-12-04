@@ -31,6 +31,7 @@ def raises(exc_type, fn) -> bool:
 def main() -> int:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "ingest"))
     import compare
+    import compare_runner_fixtures
     import eval_fixtures
     import eval_queries
     import eval_runner_fixtures
