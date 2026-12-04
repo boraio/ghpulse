@@ -28,3 +28,5 @@ credentials
 .aider*
 !.aider.conf.yml
 !.aider.model.settings.yml
+# Local build output (Spark job bundles); snaps cannot see the host /tmp.
+build/

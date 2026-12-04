@@ -1,2 +1,6 @@
 -r requirements.txt
 ruff==0.17.1
+# Local Spark harness only (jobs/spark_local.sh): pyspark.ml needs numpy; Spark 3.5 imports distutils,
+# which Python 3.12 removed and setuptools provides.
+numpy<2
+setuptools
