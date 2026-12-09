@@ -40,3 +40,6 @@ def run() -> tuple:
     code = subprocess.run([sys.executable, str(script), *args], check=False, capture_output=True).returncode
     return code, out.read_text() if out.exists() else ""
 
+
+# For the same-owner rule: repo 3 has two owners (b, then a); actor 2's history is owned by a, actor 4's by b.
+TWO_OWNERS = "(SELECT * FROM (VALUES (1, 'a/x'), (2, 'b/y'), (3, 'b/z'), (3, 'a/z'), (4, 'c/w')) v(repo_id, repo_name))"
