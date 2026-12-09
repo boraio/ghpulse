@@ -75,6 +75,7 @@ def main() -> int:
         check("compare script exits 0 (k = 2)", compare_runner_fixtures.run()[0], 0),
         check("compare: the model row with its bootstrap cells", "| fixture | 0.7500 | 0.8066 | 1.0000 | 0.7500 | 2.25 | 2 | +0.0000 [+0.0000, +0.0000] no | +0.0000 [+0.0000, +0.0000] no |" in compare_runner_fixtures.run()[1], True),
         check("compare: the model's same-owner row", "| fixture | 4 | 0.5000 | 2 | 1.0000 | 0.7500 | 0.0000 |" in compare_runner_fixtures.run()[1], True),
+        check("same-owner rule: a repo counts under every owner it has had", eval_fixtures.rows(f"SELECT recs, round(same_owner_share_of_recs, 4), hits, round(same_owner_share_of_hits, 4), round(recall_all_hits, 4), round(recall_other_owner_hits, 4) FROM ({compare.same_owner_sql(eval_queries.recs(), 'train', 'targets', compare_runner_fixtures.TWO_OWNERS)})"), [(4, 0.5, 2, 0.0, 0.75, 0.75)]),
     ]
     failed = results.count(False)
     print(f"{len(results) - failed} PASS, {failed} FAIL")
