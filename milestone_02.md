@@ -1,8 +1,8 @@
 # Milestone 2: the recommender (plan and pre-registration)
 
-Status as of 2026-12-04: **steps 0–4 merged (step 4, ALS on Spark, as `63e94fa`,
-PR #10); progress lines in the Spark job on branch `progress`, PR open; next:
-step 5 (the comparison table).** Milestone 1 is complete (`2c3d9e5`); the baselines in
+Status as of 2026-12-09: **steps 0–4 merged, plus the progress lines (PR #11);
+step 5 (`results/models.md`) done on branch `compare`, PR open. With its merge,
+every milestone 2 exit criterion holds.** Milestone 1 is complete (`2c3d9e5`); the baselines in
 `results/baseline_most_popular.md` are fixed and are not re-scored except by the
 same code on the same gold.
 
@@ -56,6 +56,14 @@ each model runs once with settings declared below, before any score exists.
    no sharing), schedulable by Kubernetes. GPU 0 holds the `llama-server` model
    aider uses (about 10 GB used); GPU 1 was free (1 MiB used; Kubernetes
    reports 1 of 2 allocated), so a ghpulse GPU job would not compete with aider.
+   Revisited 2026-12-04 after the ALS run: Canonical ships a GPU image
+   (`ghcr.io/canonical/charmed-spark-gpu`) with NVIDIA's RAPIDS Accelerator
+   (built on cuDF). It accelerates Spark SQL and DataFrame work, and for MLlib
+   only the data-loading part; RDD-based internals, which is where ALS trains
+   and where `recommendForUserSubset` spends its 7.8 minutes, stay on the CPU.
+   Our DataFrame part is 424,020 rows. So it still has no real job here. Where
+   a GPU would help: the top-k step from ALS's learned factors (one 25,270 × 32
+   by 32 × 207,490 matrix product), and the optional neural model.
 
 ## Models and their settings (declared before any score)
 
@@ -436,4 +444,76 @@ comparison between models is descriptive.
 - Then step 5: `results/models.md`, the comparison table (all rows, intervals,
   same-owner breakdown, ceiling, caveats); then the post-hoc organisation
   heuristic; then the decision on an optional neural model on GPU 1.
+
+## Step 5: the comparison table (built 2026-12-04, finished 2026-12-09)
+
+`ingest/compare.py`, test-first (32 PASS in `tests/test_models.py`; fixtures
+`tests/compare_runner_fixtures.py`): `parse_model_file` and
+`parse_baseline_file` read the committed results files, `same_owner_sql` is the
+agreed breakdown as a function, and the runner writes `results/models.md`. Scores
+and intervals are read, not recomputed; the runner stops (exit 3) if the Recall
+recomputed from a stored recommendations table disagrees with its results file.
+
+Real run (code `c4831be`, 5 s, exit 0, so the guard passed for all five tables).
+Everything matches what was recorded before (actors with recommendations, ALS's
+breakdown, the baselines' difference −0.0011 [−0.0023, +0.0002], the filled share
+0.5716, ceiling and floor), **except one figure: knn's same-owner share of hits
+is 0.8812 here and was 0.8819 in the audit** (1,269 against 1,270 of 1,440
+hits; every other knn figure matches). Likely cause, not yet verified: the owner
+of a repo is taken with `any_value(repo_name)`, and a repo whose name changed
+within the window (renamed or transferred between owners) has more than one; any_value
+picks one arbitrarily, so the result can differ between runs.
+
+**Open before committing (next session):**
+1. Verify: count training repos with more than one owner, and run `compare.py`
+   twice to see whether the figure moves.
+2. If confirmed, make it deterministic, proposed rule: a recommended repo counts
+   as same-owner if any owner it has had matches any owner of the actor's history
+   repos (no arbitrary choice). A check with one repo under two owners pins it.
+   Then rerun, and record the corrected knn figure beside the audit's 0.8819.
+
+New in this table (not computed before): the baselines' same-owner shares are
+near zero (0.03% and 0.06% of recommendations; 0% and 0.4% of hits), and
+knn-fill's are 5.8% of recommendations and 83.3% of hits, with Recall@10 from
+other-owner hits of 0.0089.
+
+**Resolved 2026-12-09.** Verified: 160 training repos have more than one owner
+(336 more than one name); 11 of kNN's hits touch one (1 as the hit, 10 through
+the actor's history); and four runs of `compare.py` did not all agree (knn's
+same-owner share of recommendations moved 0.1360 → 0.1359), so `any_value` was
+picking owners arbitrarily. Rule now (test-first): a repo counts under **every
+owner it has had**, and a recommendation is same-owner if any of its owners
+matches any owner of the actor's history repos. The check uses a fixture repo
+with two owners and two actors, one per owner, so the old code fails it whichever
+owner it picked (0.25 against 0.5); the red output was not captured in the log.
+Three runs now give byte-identical files (same md5).
+
+Corrected same-owner figures (these replace the audit's and the first run's):
+
+| Model | Same-owner share of recs | Hits | Same-owner share of hits | Recall@10 from other-owner hits |
+|---|---|---|---|---|
+| most-popular (all training) | 0.0003 | 237 | 0.0000 | 0.0081 |
+| most-popular (last 7 days) | 0.0007 | 272 | 0.0037 | 0.0091 |
+| knn | 0.1362 | 1,440 | **0.8826** (audit 0.8819, first run 0.8812) | 0.0059 |
+| knn-fill | 0.0584 | 1,523 | 0.8345 | 0.0089 |
+| als | 0.0098 | 525 | 0.5810 | 0.0074 |
+
+None of the readings changes: kNN's gain is overwhelmingly same-organisation,
+ALS's partly, and from other owners no model clearly beats popularity.
+
+## Milestone 2 exit criteria (checked 2026-12-09)
+
+- ALS trained by a Spark job on the Kubernetes cluster, reading from and writing
+  to Ceph: **met** (step 4, PR #10).
+- One table comparing most-popular (both variants), item-kNN and ALS on the same
+  temporal split, same metrics and bootstrap intervals, in the repo: **met**
+  with `results/models.md` (step 5).
+- Whether either model beats both baselines on Recall@10, with coverage and mean
+  popularity rank beside accuracy: **met**; both kNN (pure and filled) and ALS
+  beat both baselines beyond noise, and the table carries coverage, mean rank
+  and the same-owner breakdown.
+
+Agreed follow-ups that are not exit criteria: the post-hoc "popular repos of
+your organisations" heuristic, and the decision on an optional neural model on
+GPU 1.
 
