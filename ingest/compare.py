@@ -52,7 +52,7 @@ def same_owner_sql(recs: str, train: str = "interactions_train", targets: str = 
         "r AS (SELECT m.actor_id, m.repo_id, "
         f"EXISTS (SELECT 1 FROM {targets} g WHERE g.actor_id = m.actor_id AND g.repo_id = m.repo_id) AS hit, "
         "EXISTS (SELECT 1 FROM own x JOIN ho ON ho.o = x.o WHERE x.repo_id = m.repo_id AND ho.actor_id = m.actor_id) AS same_owner "
-        f"FROM {recs} m JOIN own USING (repo_id)), "
+        f"FROM {recs} m WHERE m.repo_id IN (SELECT repo_id FROM own)), "
         f"n AS (SELECT actor_id, count(*) AS nt FROM {targets} GROUP BY actor_id), "
         "h AS (SELECT actor_id, count(*) AS all_hits, count(*) FILTER (WHERE NOT same_owner) AS other FROM r WHERE hit GROUP BY actor_id) "
         "SELECT (SELECT count(*) FROM r) AS recs, (SELECT avg(same_owner::INT) FROM r) AS same_owner_share_of_recs, "
