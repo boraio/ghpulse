@@ -45,7 +45,7 @@ def parse_baseline_file(text: str) -> dict:
 
 def same_owner_sql(recs: str, train: str = "interactions_train", targets: str = "test_targets", names: str = "interactions_train") -> str:
     """One row: recommendations and hits, the share of each from an owner already in the actor's history, and Recall@k from all hits and from other-owner hits only."""
-    # Owner = the part of repo_name before the slash; own repos were already excluded in gold, so a match is an organisation.
+    # Owner = the part of repo_name before the slash (own repos are excluded in gold, so a match is an organisation); a renamed or transferred repo counts under every owner it has had.
     return (
         f"WITH own AS (SELECT repo_id, lower(split_part(any_value(repo_name), '/', 1)) AS o FROM {names} GROUP BY repo_id), "
         f"ho AS (SELECT DISTINCT t.actor_id, own.o FROM {train} t JOIN own USING (repo_id)), "
