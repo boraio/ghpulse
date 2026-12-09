@@ -165,9 +165,10 @@ actors (see **`milestone_01_step6.md`**). **Step 7 (most-popular baseline) is do
 2026-11-30): Recall@10 0.0081 / NDCG@10 0.0035 (all training) and 0.0091 / 0.0048 (last 7
 training days), confirmed by an independent recount; ceiling 0.479, random floor
 2.3e-05 (see **`milestone_01_step7.md`**). The results are committed in
-`results/baseline_most_popular.md`; **milestone 1 is complete.** Milestone 2 (the recommender) is in progress
-(steps 0–2 done as of 2026-12-03: measurements, Spark on the cluster, the scoring
-path); its plan
+`results/baseline_most_popular.md`; **milestone 1 is complete.** Milestone 2 (the recommender): steps 0–5 done as of
+2026-12-09 (measurements, Spark on the cluster, the scoring path, item-kNN, ALS on
+Spark, the comparison table `results/models.md`); every exit criterion holds with
+the step 5 merge; its plan
 and pre-registration are in **`milestone_02.md`**. Window decision and
 capture-break record: **`milestone_01_measurements.md`**.
 

@@ -1,6 +1,6 @@
 # Model comparison (k = 10)
 
-Protocol: milestone_02.md (pre-registered). Code version: cf626a0.
+Protocol: milestone_02.md (pre-registered). Code version: ad5b13e.
 Metrics and bootstrap intervals are read from the committed results files; the same-owner breakdown is computed from gold and the stored recommendations.
 
 | Model | Recall@10 | NDCG@10 | HitRate@10 | Catalogue coverage | Mean popularity rank | Actors with recommendations | vs most-popular (all training) | vs most-popular (last 7 training days) |
